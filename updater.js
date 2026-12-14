@@ -48,7 +48,7 @@ class Updater extends EventEmitter {
       const file = await this.download(asset);
       this.set({ status: 'ready', version, file });
     } catch (e) {
-      this.set({ status: 'error', message: e.message });
+      this.set({ status: 'error', message: e.message, checkedAt: Date.now() });
     }
   }
 
@@ -107,7 +107,13 @@ class Updater extends EventEmitter {
   start() {
     clearInterval(this.timer);
     setTimeout(() => this.check(), 20 * 1000);
-    this.timer = setInterval(() => this.check(), 6 * 60 * 60 * 1000);
+    this.timer = setInterval(() => this.check(), 60 * 60 * 1000);
+  }
+
+  // перевірка, коли людина відкриває вікно: не частіше ніж раз на 10 хвилин
+  poke() {
+    const last = this.state.checkedAt || 0;
+    if (Date.now() - last > 10 * 60 * 1000 && this.state.status !== 'checking') this.check();
   }
 }
 

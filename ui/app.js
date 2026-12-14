@@ -782,7 +782,7 @@ function updateText() {
   const u = S.update || {};
   const v = `Версія ${esc(S.version)}.`;
   if (!u.enabled) return `${v} Автооновлення увімкнеться після першого випуску на GitHub.`;
-  return v + ' ' + ({ checking: 'Перевіряю…', latest: 'У вас остання версія.', downloading: `Завантажую ${esc(u.version)}: ${u.progress || 0}%`, ready: `Версія ${esc(u.version)} готова до встановлення.`, error: 'Не вдалося перевірити: ' + esc(u.message || ''), disabled: 'Автооновлення вимкнене.' }[u.status] || 'Orbita перевіряє оновлення автоматично кожні 6 годин.');
+  return v + ' ' + ({ checking: 'Перевіряю…', latest: 'У вас остання версія.', downloading: `Завантажую ${esc(u.version)}: ${u.progress || 0}%`, ready: `Версія ${esc(u.version)} готова до встановлення.`, error: 'Не вдалося перевірити: ' + esc(u.message || ''), disabled: 'Автооновлення вимкнене.' }[u.status] || 'Orbita перевіряє оновлення щогодини й щоразу, коли ви відкриваєте вікно.');
 }
 
 // ---------- рендер ----------

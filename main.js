@@ -747,6 +747,8 @@ else {
     createTray();
     updater.on('state', (st) => send('update', { ...st, enabled: updater.enabled }));
     updater.start();
+    win.on('focus', () => updater.poke());
+    win.on('show', () => updater.poke());
     if (process.env.AIHUB_FAKE) {
       // лише для перевірки інтерфейсу: підставні дані без мережі
       const f = readJSON(process.env.AIHUB_FAKE, {});
