@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Вхід через Google</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #0d0f14; color: #e8ebf2;
+    font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  .wrap { height: 100%; display: grid; place-items: center; }
+  .card { width: min(520px, 90vw); background: #161a23; border: 1px solid #232937; border-radius: 20px; padding: 32px; text-align: center; }
+  .g { width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 18px; display: grid; place-items: center;
+    background: #fff; color: #4285f4; font: 700 28px/1 "Segoe UI", sans-serif; }
+  h1 { font-size: 21px; margin: 0 0 10px; font-weight: 650; }
+  p { color: #8b93a7; margin: 0 0 22px; }
+  a.btn { display: inline-block; padding: 12px 20px; border-radius: 12px; background: #4c8df6; color: #fff; text-decoration: none; font-weight: 600; }
+  a.btn:hover { filter: brightness(1.08); }
+  a.btn.ghost { background: transparent; border: 1px solid #313849; color: #c9cfdb; margin-left: 8px; }
+  .err { color: #f2676b; font-size: 13px; margin-top: -8px; }
+  .spin { width: 28px; height: 28px; border: 3px solid #232937; border-top-color: #4c8df6; border-radius: 50%; margin: 0 auto 18px; animation: r 1s linear infinite; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  small { display: block; margin-top: 18px; color: #5d6579; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="card" id="c"></div></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const name = q.get('name') || 'сервіс', state = q.get('state'), msg = q.get('message'), br = q.get('browser') || 'браузера';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const c = document.getElementById('c');
+  if (state === 'waiting') {
+    c.innerHTML = `<div class="spin"></div><h1>Увійдіть у вікні ${esc(br)}</h1>
+      <p>Відкрилося окреме вікно ${esc(br)}. Увійдіть там у ${esc(name)} робочим акаунтом.<br>Коли ${esc(name)} відкриється вже з вашим акаунтом — <b style="color:#e8ebf2">просто закрийте вікно браузера</b>. AI Hub сам забере вхід.</p>
+      <a class="btn" href="aihub://done">Я увійшов</a><a class="btn ghost" href="aihub://cancel">Скасувати</a>
+      <small>Не бачите вікна? Воно може бути за AI Hub на панелі завдань.</small>`;
+  } else if (state === 'collecting') {
+    c.innerHTML = `<div class="spin"></div><h1>Забираю вхід…</h1><p>Кілька секунд — переношу сесію з ${esc(br)} в AI Hub.</p>`;
+  } else {
+    c.innerHTML = `<div class="g">G</div><h1>Вхід через Google</h1>
+      <p>Google не дозволяє входити у вбудованих вікнах програм, тому вхід пройде в окремому вікні ${q.get('browser') ? esc(br) + ' — вашого браузера' : 'вашого браузера'}. Після входу AI Hub перенесе сесію до себе й закриє це вікно.</p>
+      ${state === 'error' && msg ? `<p class="err">${esc(msg)}</p>` : ''}
+      <a class="btn" href="aihub://login">${state === 'error' ? 'Спробувати ще раз' : 'Увійти через Google'}</a>
+      ${q.get('service') !== 'gemini' ? '<a class="btn ghost" href="aihub://back">Увійти поштою без Google</a>' : ''}
+      <small>Вікно браузера відкривається з окремим чистим профілем — ваші вкладки й закладки не зачіпаються.</small>`;
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,102 @@
+{
+  "name": "ai-hub",
+  "version": "3.1.0",
+  "description": "AI Hub — робочий простір команди в Zemith",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "author": "Team",
+  "devDependencies": {
+    "@fontsource/manrope": "^5.3.2",
+    "@fontsource/unbounded": "^5.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "resedit": "^3.1.1"
+  },
+  "productName": "AI Hub",
+  "build": {
+    "appId": "com.team.aihub",
+    "productName": "AI Hub",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "monitor.js",
+      "sync.js",
+      "chat.js",
+      "google-auth.js",
+      "ui/**",
+      "build/icon.png",
+      "build/trayTemplate*.png",
+      "updater.js",
+      "update-repo.json"
+    ],
+    "extraFiles": [
+      {
+        "from": "README.md",
+        "to": "README.md"
+      },
+      {
+        "from": "apps-script/Code.gs",
+        "to": "Google-Table-Code.gs"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "AI Hub",
+      "installerLanguages": [
+        "uk_UA"
+      ],
+      "language": "1058",
+      "artifactName": "AI-Hub-Setup-${version}.${ext}",
+      "perMachine": false,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "mac": {
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "LSUIElement": false,
+        "NSHumanReadableCopyright": "AI Hub"
+      }
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nikpavlova777-cpu/ai-hub.git"
+  },
+  "homepage": "https://github.com/nikpavlova777-cpu/ai-hub"
+}

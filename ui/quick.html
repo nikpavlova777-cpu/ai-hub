@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Швидкий запит</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  html, body { background: var(--deep); overflow: hidden; }
+  .q { height: 100vh; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; }
+  .q-head { display: flex; align-items: center; gap: 10px; -webkit-app-region: drag; }
+  .q-head b { font: 600 14px/1 var(--display); }
+  .q-head span { color: var(--dim); font-size: 12.5px; margin-left: auto; }
+  textarea { flex: 1; resize: none; font-size: 15px; background: var(--ink); }
+  .q-actions { display: flex; gap: 8px; align-items: center; }
+  .q-actions .hint { color: var(--dim); font-size: 12px; margin-right: auto; }
+</style>
+</head>
+<body>
+  <div class="q">
+    <div class="q-head"><div class="logo" style="width:26px;height:26px;border-radius:8px;font-size:10px">AI</div><b>Швидкий запит</b><span>Esc — закрити</span></div>
+    <textarea id="t" placeholder="Запитайте ШІ або напишіть команді"></textarea>
+    <div class="q-actions">
+      <span class="hint" id="hint">Enter — у Zemith, Ctrl+Enter — у командний чат</span>
+      <button class="btn ghost small" id="chat">У командний чат</button>
+      <button class="btn small" id="ai">Запитати ШІ</button>
+    </div>
+  </div>
+<script>
+  const t = document.getElementById('t');
+  const mac = navigator.platform.toLowerCase().includes('mac');
+  let hasChat = true;
+  if (mac) document.getElementById('hint').textContent = 'Enter — у Zemith, ⌘+Enter — у командний чат';
+  const go = async (mode) => { const v = t.value.trim(); if (!v) return; t.value = ''; await hub.quickSubmit({ mode, text: v }); };
+  document.getElementById('ai').onclick = () => go('ai');
+  document.getElementById('chat').onclick = () => go('chat');
+  t.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { hub.quickClose(); return; }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go((e.ctrlKey || e.metaKey) && hasChat ? 'chat' : 'ai'); }
+  });
+  hub.on('quick-open', (d) => {
+    hasChat = d.chat;
+    document.getElementById('chat').style.display = d.chat ? '' : 'none';
+    try { document.documentElement.dataset.theme = localStorage.getItem('aihub-theme-resolved') || 'dark'; } catch {}
+    setTimeout(() => t.focus(), 30);
+  });
+</script>
+</body>
+</html>
