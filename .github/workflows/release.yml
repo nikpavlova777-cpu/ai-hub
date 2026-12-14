@@ -50,7 +50,8 @@ jobs:
   mac:
     needs: check
     if: needs.check.outputs.exists == 'false'
-    runs-on: macos-latest
+    runs-on: macos-14
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,6 +78,8 @@ jobs:
 
   release:
     needs: [check, windows, mac]
+    # Windows-реліз виходить, навіть якщо збірка для Mac не вдалася
+    if: always() && needs.check.outputs.exists == 'false' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,6 +91,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: AI Hub ${{ needs.check.outputs.version }}
           body_path: release-notes.md
+          fail_on_unmatched_files: false
           files: |
             artifacts/windows/*.exe
             artifacts/mac/*.zip
