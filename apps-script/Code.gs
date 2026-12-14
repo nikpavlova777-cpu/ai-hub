@@ -9,7 +9,7 @@
 
 const SHEETS = {
   Team: ['email', 'name', 'role', 'addedAt'],
-  Status: ['email', 'service', 'connected', 'checkedAt', 'device', 'appVersion'],
+  Status: ['email', 'service', 'connected', 'checkedAt', 'device', 'appVersion', 'plan', 'credits', 'renewal'],
   Billing: ['service', 'json', 'updatedAt'],
   Log: ['time', 'email', 'event', 'details'],
 };
@@ -85,7 +85,7 @@ function route_(req) {
       const now = new Date().toISOString();
       Object.keys(req.statuses || {}).forEach(service => {
         const s = req.statuses[service];
-        const row = [email, service, !!s.connected, s.checkedAt || now, req.device || '', req.appVersion || ''];
+        const row = [email, service, !!s.connected, s.checkedAt || now, req.device || '', req.appVersion || '', String(s.plan || '').slice(0, 40), typeof s.credits === 'number' ? s.credits : '', String(s.renewal || '').slice(0, 10)];
         let idx = rows.findIndex((r, i) => i > 0 && r[0] === email && r[1] === service);
         if (idx > 0) sh.getRange(idx + 1, 1, 1, row.length).setValues([row]);
         else { sh.appendRow(row); rows.push(row); }
@@ -94,7 +94,7 @@ function route_(req) {
     }
     case 'statuses': {
       const rows = sheet_('Status').getDataRange().getValues().slice(1);
-      return { ok: true, statuses: rows.map(r => ({ email: r[0], service: r[1], connected: r[2] === true || r[2] === 'TRUE', checkedAt: r[3], device: r[4], appVersion: r[5] })) };
+      return { ok: true, statuses: rows.map(r => ({ email: r[0], service: r[1], connected: r[2] === true || r[2] === 'TRUE', checkedAt: r[3], device: r[4], appVersion: r[5], plan: r[6] || '', credits: r[7] === '' || r[7] == null ? null : Number(r[7]), renewal: r[8] instanceof Date ? Utilities.formatDate(r[8], 'UTC', 'yyyy-MM-dd') : String(r[8] || '') })) };
     }
     case 'putBilling': {
       if (!isAdmin) return { ok: false, error: 'admin_only' };
@@ -150,6 +150,7 @@ function sheet_(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(name);
   if (!sh) { sh = ss.insertSheet(name); sh.appendRow(SHEETS[name]); sh.setFrozenRows(1); }
+  else if (sh.getLastColumn() < SHEETS[name].length) sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]);
   return sh;
 }
 
@@ -177,3 +178,6 @@ function deleteRows_(name, pred) {
 function log_(email, event, details) {
   sheet_('Log').appendRow([new Date().toISOString(), norm_(email), event, details]);
 }
+
+// Запустіть один раз у редакторі, щоб дозволити доступ до Диска (файли в чаті)
+function authorizeDrive() { DriveApp.getRootFolder(); }

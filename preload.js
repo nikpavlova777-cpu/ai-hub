@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('hub', {
   rememberPage: () => invoke('remember-page'),
   saveSettings: (d) => invoke('save-settings', d),
   testAi: () => invoke('test-ai'),
+  planRefresh: () => invoke('plan-refresh'),
   resetApp: () => invoke('reset-app'),
   openAdminPage: (d) => ipcRenderer.send('open-admin-page', d),
   open: (id) => ipcRenderer.send('open', id),

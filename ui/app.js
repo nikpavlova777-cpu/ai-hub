@@ -89,6 +89,25 @@ function membersFor(id) {
   const remote = S.team.billing && S.team.billing[id];
   return remote && remote.members || null;
 }
+const PLAN_LABEL = { professional: 'Professional', plus: 'Plus', go: 'Go', lite: 'Lite', free: 'Free', tester: 'Tester' };
+function planOf(email) {
+  if (email.toLowerCase() === me()) return S.plan && S.plan.plan ? S.plan : null;
+  const st = (S.team.statuses || []).find(x => x.email === email.toLowerCase() && x.service === 'zemith');
+  return st && st.plan ? { plan: st.plan, credits: st.credits, renewal: st.renewal } : null;
+}
+function fmtCredits(n) { if (n == null || n === '') return ''; n = Number(n); return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.0', '') + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тис.' : String(n); }
+function planBadge(email) {
+  const p = planOf(email); if (!p) return '';
+  const free = p.plan === 'free';
+  return `<span class="chip ${free ? 'amber' : 'violet'}">${esc(PLAN_LABEL[p.plan] || p.plan)}${free ? ', без підписки' : ''}</span>`;
+}
+function planLine(email) {
+  const p = planOf(email); if (!p) return '';
+  const parts = [];
+  if (p.credits != null && p.credits !== '') parts.push('кредитів: ' + fmtCredits(p.credits));
+  if (p.renewal) parts.push('оновлення ' + fmtDate(p.renewal));
+  return parts.length ? `<div class="dim" style="font-size:12.5px;margin-top:4px">${esc(parts.join(', '))}</div>` : '';
+}
 function seatOf(email, id) {
   const list = membersFor(id); if (!list) return null;
   return list.find(x => (x.email || '').toLowerCase() === email.toLowerCase()) || { missing: true };
@@ -296,8 +315,9 @@ function renderHome() {
         <div class="box stack">
           <h2 style="margin:0">Ваш Zemith</h2>
           <div class="row">${zc && zc.connected ? '<span class="chip mint"><span class="dot ok"></span>Підключено</span>' : '<span class="chip"><span class="dot"></span>Не підключено</span>'}
-            ${seatBadge(seatOf(me(), z.id), z)}</div>
-          ${bd.renewal_date ? `<div><div class="stat-big">${Math.max(0, daysLeft(bd.renewal_date))} дн.</div><div class="muted" style="margin-top:6px">до наступного списання, ${esc(fmtDate(bd.renewal_date))}</div></div>`
+            ${planBadge(me()) || seatBadge(seatOf(me(), z.id), z)}</div>
+          ${S.plan && S.plan.renewal ? `<div><div class="stat-big">${Math.max(0, daysLeft(S.plan.renewal))} дн.</div><div class="muted" style="margin-top:6px">до оновлення кредитів, ${esc(fmtDate(S.plan.renewal))}${S.plan.credits != null ? `, залишилось ${esc(fmtCredits(S.plan.credits))}` : ''}</div></div>`
+            : bd.renewal_date ? `<div><div class="stat-big">${Math.max(0, daysLeft(bd.renewal_date))} дн.</div><div class="muted" style="margin-top:6px">до наступного списання, ${esc(fmtDate(bd.renewal_date))}</div></div>`
             : `<div class="muted">Тарифи Zemith: Go для щоденної роботи, Professional — для важких задач і фонових агентів.</div>`}
           <div class="row"><button class="btn ghost small" id="h-subs">Підписка</button>${zc && zc.connected ? `<button class="btn ghost small" id="h-out">Вийти з Zemith</button>` : ''}</div>
         </div>
@@ -612,7 +632,8 @@ function renderPrompts() {
 // ---------- підписка ----------
 function daysLeft(d) { return Math.ceil((new Date(d + 'T23:59:59') - Date.now()) / 864e5); }
 function renderSubs() {
-  const z = zemith(); const b = billingFor(z.id); const d = b && b.data || {};
+  const z = zemith(); const b = billingFor(z.id); const d = { ...(b && b.data || {}) };
+  if (S.plan && S.plan.plan) { d.plan = PLAN_LABEL[S.plan.plan] || S.plan.plan; if (S.plan.renewal) d.renewal_date = S.plan.renewal; }
   let term = '';
   if (d.renewal_date) {
     const end = new Date(d.renewal_date + 'T23:59:59');
@@ -632,7 +653,9 @@ function renderSubs() {
           <div class="row"><div class="big-tile" style="background:var(--violet)">Ze</div><div><h2 style="margin:0">Zemith</h2><div class="muted">${esc(d.plan || 'Ваш тариф')}</div></div></div>
           ${term || '<div class="empty">Термін підписки ще не визначено</div>'}
           ${d.amount ? `<div class="kv"><span>Сума</span><span>${esc(d.amount)}${d.billing_period ? (d.billing_period === 'annual' ? ', щороку' : ', щомісяця') : ''}</span></div>` : ''}
-          <div class="row" style="flex-wrap:wrap"><button class="btn" id="s-buy">Купити або змінити тариф</button>${isAdmin() ? '<button class="btn ghost" id="s-check">Перевірити</button>' : ''}</div>
+          <div class="row" style="flex-wrap:wrap"><button class="btn" id="s-buy">Купити або змінити тариф</button>${zConn() ? '<button class="btn ghost" id="s-check">Оновити дані</button>' : ''}</div>
+          ${S.plan && S.plan.credits != null ? `<div class="kv"><span>Кредитів залишилось</span><span>${esc(fmtCredits(S.plan.credits))}</span></div>` : ''}
+          ${S.plan && S.plan.checkedAt ? `<div class="dim" style="font-size:12.5px">Дані з профілю Zemith, ${esc(ago(S.plan.checkedAt))}</div>` : zConn() ? '' : '<div class="dim" style="font-size:12.5px">Увійдіть у Zemith, і AI Hub покаже ваш тариф і залишок кредитів.</div>'}
           ${b && b.health && b.health !== 'ok' && b.message ? `<div class="health"><span class="dot warn"></span><span>${esc(b.message)}</span></div>` : ''}
         </div>
         <div class="box stack">
@@ -644,8 +667,9 @@ function renderSubs() {
       </div>
     </div>`;
   $('#s-buy').onclick = () => hub.openAdminPage({ service: z.id, kind: 'billing' });
-  if ($('#s-check')) $('#s-check').onclick = (e) => act(e.currentTarget, async () => { await hub.checkNow({ service: z.id }); toast('Перевірку завершено'); });
+  if ($('#s-check')) $('#s-check').onclick = (e) => act(e.currentTarget, async () => { const p = await hub.planRefresh(); if (p) { S.plan = p; renderSubs(); toast('Дані оновлено'); } else toast('Не вдалося прочитати тариф у Zemith. Спробуйте пізніше', true); });
 }
+function zConn() { const z = zemith(); return !!(S.connections[z.id] && S.connections[z.id].connected); }
 
 // ---------- команда ----------
 function renderTeam() {
@@ -666,7 +690,7 @@ function renderTeam() {
         ${list.length ? `<table><thead><tr><th>Працівник</th><th>Zemith</th><th>Чат</th><th></th></tr></thead><tbody>
           ${list.map(m => { const c = connOf(m.email, z.id); return `<tr>
             <td><div class="row">${avatar(m.email)}<div><div style="font-weight:700">${esc(m.name || m.email)}${m.role === 'admin' ? ' <span class="chip">адмін</span>' : ''}</div><div class="dim" style="font-size:12.5px">${esc(m.email)}</div></div></div></td>
-            <td>${!c ? '<span class="chip">AI Hub ще не запускався</span>' : c.stale ? `<span class="chip amber">Офлайн, ${esc(ago(c.checkedAt))}</span>` : c.connected ? '<span class="chip mint">Підключено</span>' : '<span class="chip">Не підключено</span>'} ${seatBadge(seatOf(m.email, z.id), z)}</td>
+            <td>${!c ? '<span class="chip">AI Hub ще не запускався</span>' : c.stale ? `<span class="chip amber">Офлайн, ${esc(ago(c.checkedAt))}</span>` : c.connected ? '<span class="chip mint">Підключено</span>' : '<span class="chip">Не підключено</span>'} ${planBadge(m.email) || seatBadge(seatOf(m.email, z.id), z)}${planLine(m.email)}</td>
             <td>${online(m.email) || m.email === me() ? '<span class="chip mint">онлайн</span>' : '<span class="dim">офлайн</span>'}</td>
             <td style="text-align:right">${m.role === 'admin' ? '' : `<button class="btn danger small" data-rm="${esc(m.email)}">Видалити</button>`}</td></tr>`; }).join('')}
           </tbody></table>` : '<div class="empty">Поки нікого немає</div>'}
@@ -721,12 +745,6 @@ function renderSettings() {
             <div class="note">Якщо хтось пішов з команди або код потрапив не туди — змініть його. Старий перестане працювати, історія чату й промпти збережуться. Усім іншим потрібно буде вставити новий код у налаштуваннях.</div>
             <div><button class="btn danger" id="s-rotate">Змінити код запрошення</button></div>`
             : '<div class="note">З’явиться після підключення таблиці або чату.</div>'}
-        </div>
-        <div class="box form" style="max-width:none">
-          <h2 style="margin:0">ШІ-розбір сторінок</h2>
-          <div class="note">Необов’язково. Ключ Claude API допомагає AI Hub розпізнавати сторінки підписок, навіть якщо сайт змінився.</div>
-          <label>Ключ API<input id="s-ai" type="password" placeholder="${st.hasAiKey ? 'Ключ збережено' : 'sk-ant-…'}"></label>
-          <div class="row"><button class="btn" id="s-ai-save">Зберегти</button>${st.hasAiKey ? '<button class="btn ghost" id="s-ai-test">Перевірити</button>' : ''}</div>
         </div>` : `
         <div class="box form" style="max-width:none">
           <h2 style="margin:0">Код запрошення</h2>
@@ -753,7 +771,7 @@ function renderSettings() {
     $('#s-fb-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ chatDbUrl: $('#s-fb').value }); toast('Чат підключено'); renderSettings(); renderSide(); });
     $('#s-url-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ syncUrl: $('#s-url').value }); toast('Таблицю підключено'); renderSettings(); });
     if ($('#s-copy')) $('#s-copy').onclick = () => { navigator.clipboard.writeText(st.invite); toast('Код скопійовано'); };
-    $('#s-ai-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ aiKey: $('#s-ai').value }); toast('Ключ збережено'); renderSettings(); });
+    if ($('#s-ai-save')) $('#s-ai-save').onclick =(e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ aiKey: $('#s-ai').value }); toast('Ключ збережено'); renderSettings(); });
     if ($('#s-ai-test')) $('#s-ai-test').onclick = (e) => act(e.currentTarget, async () => { await hub.testAi(); toast('Ключ працює'); });
   } else {
     $('#s-inv-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ invite: $('#s-inv').value }); toast('Код застосовано'); render(); });
@@ -797,6 +815,7 @@ hub.on('state', (s) => {
 hub.on('connections', (c) => { S.connections = { ...c }; soft(); });
 hub.on('scrape', ({ key, res }) => { S.scrapes[key] = res; if (S.state.current !== 'chat') soft(); });
 hub.on('team', (t) => { S.team = t; soft(); });
+hub.on('plan', (p) => { S.plan = p; soft(); });
 hub.on('chat-status', (st) => { S.chat.status = st.status; S.chat.message = st.message; if (S.state.current === 'chat') renderChatList(); });
 hub.on('chat-general', (g) => { S.chat.general = g; soft(); });
 hub.on('chat-inbox', (ib) => { S.chat.inbox = ib; soft(); });
@@ -811,7 +830,7 @@ setInterval(() => { if (S.state.current !== 'chat') soft(); }, 60 * 1000);
 
 (async () => {
   const d = await hub.init();
-  Object.assign(S, { settings: d.settings, services: d.services, connections: d.connections || {}, scrapes: d.scrapes || {}, team: d.team, version: d.version });
+  Object.assign(S, { settings: d.settings, services: d.services, connections: d.connections || {}, scrapes: d.scrapes || {}, team: d.team, version: d.version, plan: d.plan || null });
   if (isMac()) document.body.classList.add('mac');
   applyTheme();
   try { if (localStorage.getItem('aihub-collapsed')) setCollapsed(true); } catch {}

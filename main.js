@@ -221,6 +221,59 @@ async function probeLogin(serviceId) {
 }
 setInterval(() => { for (const id of views.keys()) probeLogin(id); }, 60 * 1000);
 
+// ---------- тариф Zemith ----------
+// Zemith показує тариф на сторінці профілю: «Plan Summary», «Credits Left», «Credit Renewal Date».
+// Відкриваємо її у прихованому вікні з тим самим входом і зчитуємо текст.
+const PLAN_URL = 'https://www.zemith.com/app/profile?tab=account';
+const PLAN_NAMES = { professional: 'Professional', plus: 'Plus', go: 'Go', lite: 'Lite', free: 'Free', tester: 'Tester' };
+let planBusy = false, planWin = null;
+function parsePlanText(t) {
+  t = String(t || '').replace(/\r/g, '');
+  const after = (re, n = 240) => { const m = t.match(re); return m ? t.slice(m.index + m[0].length, m.index + m[0].length + n) : ''; };
+  const sect = after(/plan summary/i, 400) || t;
+  const pm = sect.match(/\b(professional|plus|go|lite|free|tester)\b/i);
+  const plan = pm ? pm[1].toLowerCase() : null;
+  const cm = after(/credits left/i).match(/([\d][\d\s,.]*\d|\d)\s*(k|m)?\b/i);
+  let credits = null;
+  if (cm) { credits = Number(cm[1].replace(/[\s,]/g, '')); if (cm[2]) credits *= cm[2].toLowerCase() === 'k' ? 1e3 : 1e6; if (!isFinite(credits)) credits = null; }
+  let renewal = null;
+  const rl = after(/credit renewal date/i).split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+  const d = Date.parse(rl.replace(/(\d)(st|nd|rd|th)\b/g, '$1'));
+  if (!isNaN(d)) { const x = new Date(d); renewal = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+  return { plan, planName: plan ? PLAN_NAMES[plan] : null, credits, renewal };
+}
+async function readPlan(force) {
+  const z = SERVICES[0];
+  if (planBusy || !isSetUp() || !(monitor.connections[z.id] || {}).connected) return settings.plan || null;
+  const last = settings.plan && Date.parse(settings.plan.checkedAt);
+  if (!force && last && Date.now() - last < 3 * 3600e3) return settings.plan;
+  planBusy = true;
+  try {
+    planWin = new BrowserWindow({ show: false, width: 1280, height: 900, webPreferences: { partition: partitionFor(z.id), backgroundThrottling: false } });
+    planWin.webContents.setAudioMuted(true);
+    planWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    await planWin.loadURL(PLAN_URL).catch(() => {});
+    let text = '';
+    for (let i = 0; i < 25; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      if (!planWin || planWin.isDestroyed()) break;
+      text = await planWin.webContents.executeJavaScript('document.body ? document.body.innerText : ""').catch(() => '');
+      if (/plan summary/i.test(text) && /credit renewal date|credits left/i.test(text) && parsePlanText(text).plan) break;
+    }
+    const r = parsePlanText(text);
+    if (r.plan) {
+      saveSettings({ ...settings, plan: { ...r, checkedAt: new Date().toISOString() } });
+      send('plan', settings.plan);
+      report();
+    }
+    return settings.plan || null;
+  } finally {
+    if (planWin && !planWin.isDestroyed()) planWin.destroy();
+    planWin = null; planBusy = false;
+  }
+}
+setInterval(() => readPlan(false).catch(() => {}), 30 * 60 * 1000);
+
 function show(id, opts = {}) {
   current = id;
   if (!opts.keepBilling) billingMode = null;
@@ -275,7 +328,9 @@ let reportTimer = null, teamTimer = null;
 async function report() {
   if (!sync.configured || !isSetUp()) return;
   try {
-    await sync.call('report', { email: settings.email, device: os.hostname(), appVersion: app.getVersion(), statuses: monitor.connections });
+    const sts = {};
+    for (const [id, c] of Object.entries(monitor.connections)) sts[id] = id === SERVICES[0].id && settings.plan ? { ...c, plan: settings.plan.plan, credits: settings.plan.credits, renewal: settings.plan.renewal } : c;
+    await sync.call('report', { email: settings.email, device: os.hostname(), appVersion: app.getVersion(), statuses: sts });
   } catch (e) { teamCache.error = e.message; send('team', teamCache); }
 }
 
@@ -323,8 +378,9 @@ function startServices() {
 // ---------- IPC ----------
 ipcMain.handle('init', () => ({
   settings: publicSettings(), services: SERVICES.map(({ cookie, ...s }) => s), version: app.getVersion(),
-  connections: monitor.connections, scrapes: monitor.scrapes, team: teamCache,
+  connections: monitor.connections, scrapes: monitor.scrapes, team: teamCache, plan: settings.plan || null,
 }));
+ipcMain.handle('plan-refresh', () => readPlan(true));
 
 ipcMain.handle('setup-admin', async (_e, { email, name, syncUrl }) => {
   email = String(email || '').trim().toLowerCase();
@@ -602,6 +658,7 @@ ipcMain.on('nav', (_e, action) => {
 });
 ipcMain.on('sign-out-service', async (_e, id) => {
   await session.fromPartition(partitionFor(id)).clearStorageData();
+  if (settings.plan) { const { plan, ...rest } = settings; saveSettings(rest); send('plan', null); report(); }
   const v = views.get(id); if (v) v.webContents.loadURL(SERVICES.find(s => s.id === id).url);
   monitor.checkAllConnections();
 });
@@ -660,7 +717,7 @@ else {
     settings = loadSettings();
     sync = new Sync(() => settings);
     monitor = new Monitor({ partitionFor, getSettings: () => settings, saveSettings, chromeUA });
-    monitor.on('connections', (c) => { send('connections', c); report(); });
+    monitor.on('connections', (c) => { send('connections', c); report(); const z = c[SERVICES[0].id]; if (z && z.connected) setTimeout(() => readPlan(false).catch(() => {}), 8000); });
     chat = new Chat(() => settings);
     chat.on('status', (st) => send('chat-status', st));
     chat.on('general', (g, fresh) => {
