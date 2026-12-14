@@ -48,28 +48,29 @@ jobs:
         with: { name: windows, path: dist/AI-Hub-Setup-*.exe }
 
   mac:
+    # Mac-збірка на Linux: electron-builder + підпис ad-hoc через rcodesign (Mac-машини GitHub цьому акаунту недоступні)
     needs: check
     if: needs.check.outputs.exists == 'false'
-    runs-on: macos-14
-    timeout-minutes: 40
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
       - name: Build apps
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
         run: npx electron-builder --mac dir --arm64 --x64 --publish never
+      - name: Install rcodesign
+        run: cargo install apple-codesign --locked --no-default-features
       - name: Sign (ad-hoc) and pack
         run: |
           V=$(node -p "require('./package.json').version")
           pack () {
             APP="$1"; NAME="$2"
-            codesign --force --deep --sign - "$APP"
+            rcodesign sign "$APP"
             mkdir -p "out/$NAME"
-            ditto "$APP" "out/$NAME/AI Hub.app"
+            cp -a "$APP" "out/$NAME/AI Hub.app"
             cp build/mac-install.txt "out/$NAME/Як встановити.txt"
-            (cd "out/$NAME" && ditto -c -k --sequesterRsrc . "../../dist/AI-Hub-$V-mac-$NAME.zip")
+            (cd "out/$NAME" && zip -qry -9 "../../dist/AI-Hub-$V-mac-$NAME.zip" .)
           }
           pack "dist/mac-arm64/AI Hub.app" AppleSilicon
           pack "dist/mac/AI Hub.app" Intel
