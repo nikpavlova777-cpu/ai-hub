@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Build app
+        run: npx electron-builder --win dir --x64 --publish never
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress; $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          & $nsis "/DVERSION=$v" installer\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/AI-Hub-Setup-*.exe }
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Build apps
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: npx electron-builder --mac dir --arm64 --x64 --publish never
+      - name: Sign (ad-hoc) and pack
+        run: |
+          V=$(node -p "require('./package.json').version")
+          pack () {
+            APP="$1"; NAME="$2"
+            codesign --force --deep --sign - "$APP"
+            mkdir -p "out/$NAME"
+            ditto "$APP" "out/$NAME/AI Hub.app"
+            cp build/mac-install.txt "out/$NAME/Як встановити.txt"
+            (cd "out/$NAME" && ditto -c -k --sequesterRsrc . "../../dist/AI-Hub-$V-mac-$NAME.zip")
+          }
+          pack "dist/mac-arm64/AI Hub.app" AppleSilicon
+          pack "dist/mac/AI Hub.app" Intel
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: dist/AI-Hub-*-mac-*.zip }
+
+  release:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: AI Hub ${{ github.ref_name }}
+          body_path: release-notes.md
+          files: |
+            artifacts/windows/*.exe
+            artifacts/mac/*.zip
