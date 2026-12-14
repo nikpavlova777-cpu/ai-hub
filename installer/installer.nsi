@@ -1,4 +1,4 @@
-; Інсталятор AI Hub (NSIS)
+﻿; Інсталятор AI Hub (NSIS)
 Unicode true
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
@@ -30,8 +30,13 @@ VIAddVersionKey "LegalCopyright" "${APPNAME}"
 !define MUI_ICON "..\build\icon.ico"
 !define MUI_UNICON "..\build\icon.ico"
 !define MUI_ABORTWARNING
+!define MUI_WELCOMEFINISHPAGE_BITMAP "..\build\installer-side.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "..\build\installer-side.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "..\build\installer-header.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Встановлення ${APPNAME}"
-!define MUI_WELCOMEPAGE_TEXT "AI Hub — спільний лаунчер ChatGPT, Claude і Gemini для команди.$\r$\n$\r$\nУсі робочі ШІ-підписки, статуси підключення та терміни оплати в одному вікні.$\r$\n$\r$\nНатисніть «Далі», щоб продовжити."
+!define MUI_WELCOMEPAGE_TEXT "AI Hub — робочий простір команди: GPT, Claude, Gemini та інші моделі через Zemith, командний чат і спільні промпти.$\r$\n$\r$\nНатисніть «Далі», щоб продовжити."
 !define MUI_FINISHPAGE_TITLE "AI Hub встановлено"
 !define MUI_FINISHPAGE_TEXT "Встановлення завершено. Ярлик AI Hub додано на робочий стіл і в меню «Пуск».$\r$\n$\r$\nНатисніть «Завершити», щоб закрити це вікно."
 !define MUI_FINISHPAGE_BUTTON "Завершити"

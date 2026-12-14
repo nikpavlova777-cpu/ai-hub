@@ -1,6 +1,6 @@
-## AI Hub 3.1.1
+## AI Hub 3.1.2
 
-Додано збірки для Mac. Для Windows — та сама 3.1.0 із перевіркою автооновлення.
+Виправлено кодування тексту в інсталяторі Windows, новий вигляд інсталятора.
 
 ### Що було в 3.1.0
 
@@ -15,8 +15,8 @@
 - Автооновлення з GitHub
 
 **Що завантажити**
-- Windows: `AI-Hub-Setup-3.1.1.exe`
-- Mac з Apple Silicon (M1–M4): `AI-Hub-3.1.1-mac-AppleSilicon.zip`
-- Mac з Intel: `AI-Hub-3.1.1-mac-Intel.zip`
+- Windows: `AI-Hub-Setup-3.1.2.exe`
+- Mac з Apple Silicon (M1–M4): `AI-Hub-3.1.2-mac-AppleSilicon.zip`
+- Mac з Intel: `AI-Hub-3.1.2-mac-Intel.zip`
 
 Програми не підписані платними сертифікатами: на Windows натисніть «Докладніше» → «Усе одно запустити», на Mac — «Системні параметри» → «Приватність і безпека» → «Усе одно відкрити».

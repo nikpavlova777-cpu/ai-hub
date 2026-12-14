@@ -42,7 +42,7 @@ jobs:
           $v = (Get-Content package.json | ConvertFrom-Json).version
           $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress; $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
-          & $nsis "/DVERSION=$v" installer\installer.nsi
+          & $nsis /INPUTCHARSET UTF8 "/DVERSION=$v" installer\installer.nsi
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/AI-Hub-Setup-*.exe }
