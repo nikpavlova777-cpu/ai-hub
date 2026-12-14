@@ -1,7 +1,7 @@
 {
   "name": "ai-hub",
-  "version": "3.2.0",
-  "description": "AI Hub — робочий простір команди в Zemith",
+  "version": "3.3.0",
+  "description": "Orbita — робочий простір команди в Zemith",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -61,7 +61,7 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "AI Hub",
+      "shortcutName": "Orbita",
       "installerLanguages": [
         "uk_UA"
       ],
@@ -90,7 +90,9 @@
       "gatekeeperAssess": false,
       "extendInfo": {
         "LSUIElement": false,
-        "NSHumanReadableCopyright": "AI Hub"
+        "NSHumanReadableCopyright": "AI Hub",
+        "CFBundleDisplayName": "Orbita",
+        "CFBundleName": "Orbita"
       }
     }
   },

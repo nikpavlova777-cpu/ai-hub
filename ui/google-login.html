@@ -31,14 +31,14 @@
   const c = document.getElementById('c');
   if (state === 'waiting') {
     c.innerHTML = `<div class="spin"></div><h1>Увійдіть у вікні ${esc(br)}</h1>
-      <p>Відкрилося окреме вікно ${esc(br)}. Увійдіть там у ${esc(name)} робочим акаунтом.<br>Коли ${esc(name)} відкриється вже з вашим акаунтом — <b style="color:#e8ebf2">просто закрийте вікно браузера</b>. AI Hub сам забере вхід.</p>
+      <p>Відкрилося окреме вікно ${esc(br)}. Увійдіть там у ${esc(name)} робочим акаунтом.<br>Коли ${esc(name)} відкриється вже з вашим акаунтом — <b style="color:#e8ebf2">просто закрийте вікно браузера</b>. Orbita сама забере вхід.</p>
       <a class="btn" href="aihub://done">Я увійшов</a><a class="btn ghost" href="aihub://cancel">Скасувати</a>
-      <small>Не бачите вікна? Воно може бути за AI Hub на панелі завдань.</small>`;
+      <small>Не бачите вікна? Воно може бути за Orbita на панелі завдань.</small>`;
   } else if (state === 'collecting') {
-    c.innerHTML = `<div class="spin"></div><h1>Забираю вхід…</h1><p>Кілька секунд — переношу сесію з ${esc(br)} в AI Hub.</p>`;
+    c.innerHTML = `<div class="spin"></div><h1>Забираю вхід…</h1><p>Кілька секунд — переношу сесію з ${esc(br)} в Orbita.</p>`;
   } else {
     c.innerHTML = `<div class="g">G</div><h1>Вхід через Google</h1>
-      <p>Google не дозволяє входити у вбудованих вікнах програм, тому вхід пройде в окремому вікні ${q.get('browser') ? esc(br) + ' — вашого браузера' : 'вашого браузера'}. Після входу AI Hub перенесе сесію до себе й закриє це вікно.</p>
+      <p>Google не дозволяє входити у вбудованих вікнах програм, тому вхід пройде в окремому вікні ${q.get('browser') ? esc(br) + ' — вашого браузера' : 'вашого браузера'}. Після входу Orbita перенесе сесію до себе й закриє це вікно.</p>
       ${state === 'error' && msg ? `<p class="err">${esc(msg)}</p>` : ''}
       <a class="btn" href="aihub://login">${state === 'error' ? 'Спробувати ще раз' : 'Увійти через Google'}</a>
       ${q.get('service') !== 'gemini' ? '<a class="btn ghost" href="aihub://back">Увійти поштою без Google</a>' : ''}

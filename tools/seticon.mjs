@@ -12,7 +12,7 @@ const vi = ResEdit.Resource.VersionInfo.fromEntries(res.entries)[0];
 if (vi) {
   const [a, b, c] = version.split('.').map(Number);
   vi.setFileVersion(a, b, c, 0, 1033); vi.setProductVersion(a, b, c, 0, 1033);
-  vi.setStringValues({ lang: 1033, codepage: 1200 }, { ProductName: 'AI Hub', FileDescription: 'AI Hub', CompanyName: 'AI Hub', OriginalFilename: 'AI Hub.exe', InternalName: 'AI Hub' });
+  vi.setStringValues({ lang: 1033, codepage: 1200 }, { ProductName: 'Orbita', FileDescription: 'Orbita', CompanyName: 'Orbita', OriginalFilename: 'AI Hub.exe', InternalName: 'Orbita' });
   vi.outputToResourceEntries(res.entries);
 }
 res.outputResource(exe);

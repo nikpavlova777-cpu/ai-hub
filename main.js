@@ -1,4 +1,4 @@
-// AI Hub — спільний лаунчер ChatGPT / Claude / Gemini для команди
+// Orbita — спільний лаунчер ChatGPT / Claude / Gemini для команди
 const {
   app, BaseWindow, WebContentsView, ipcMain, shell, Menu, Tray, Notification, dialog,
   globalShortcut, nativeImage, session, safeStorage, clipboard, BrowserWindow, screen,
@@ -74,7 +74,7 @@ function createWindow() {
   const st = readJSON(statePath(), {});
   win = new BaseWindow({
     width: st.width || 1360, height: st.height || 860, x: st.x, y: st.y,
-    minWidth: 1024, minHeight: 660, backgroundColor: '#0b0d12', title: 'AI Hub',
+    minWidth: 1024, minHeight: 660, backgroundColor: '#0b0d12', title: 'Orbita',
     icon: path.join(__dirname, 'build', 'icon.png'),
     titleBarStyle: IS_MAC ? 'hiddenInset' : 'hidden',
     ...(IS_MAC ? { trafficLightPosition: { x: 18, y: 18 } } : { titleBarOverlay: { color: '#0b0d12', symbolColor: '#c9cfdb', height: TOPBAR_H } }),
@@ -614,7 +614,7 @@ function updateBadge() {
   const n = unreadCount();
   if (IS_MAC) { if (app.dock) app.dock.setBadge(n ? String(n) : ''); }
   else if (win && n && !win.isFocused()) win.flashFrame(true);
-  if (tray) tray.setToolTip(n ? `AI Hub — ${n} непрочитаних` : 'AI Hub');
+  if (tray) tray.setToolTip(n ? `Orbita — ${n} непрочитаних` : 'Orbita');
   send('unread', n);
 }
 function notify(title, body, target, force) {
@@ -676,9 +676,9 @@ function createTray() {
     : nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 16, height: 16 });
   if (IS_MAC) img.setTemplateImage(true);
   tray = new Tray(img);
-  tray.setToolTip('AI Hub');
+  tray.setToolTip('Orbita');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Відкрити AI Hub', click: () => { win.show(); win.focus(); } },
+    { label: 'Відкрити Orbita', click: () => { win.show(); win.focus(); } },
     { type: 'separator' },
     ...SERVICES.map(s => ({ label: s.name, click: () => { win.show(); show(s.id); } })),
     { label: 'Командний чат', click: () => { win.show(); show('chat'); } },
@@ -693,6 +693,8 @@ function createTray() {
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 else {
+  // папка налаштувань лишається «AI Hub», щоб після перейменування на Orbita нічого не загубилося
+  app.setPath('userData', path.join(app.getPath('appData'), 'AI Hub'));
   if (process.env.AIHUB_DATA) app.setPath('userData', process.env.AIHUB_DATA);
   app.on('second-instance', () => { if (win) { win.show(); if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(async () => {
@@ -700,13 +702,13 @@ else {
     if (IS_MAC && app.isPackaged && !app.isInApplicationsFolder()) {
       const { response } = await dialog.showMessageBox({
         type: 'question', buttons: ['Перенести в «Програми»', 'Не зараз'], defaultId: 0, cancelId: 1,
-        message: 'Встановити AI Hub?', detail: 'AI Hub перенесе себе в папку «Програми», щоб запускатися звідти й оновлюватися.',
+        message: 'Встановити Orbita?', detail: 'Orbita перенесе себе в папку «Програми», щоб запускатися звідти й оновлюватися.',
       });
-      if (response === 0) { try { if (app.moveToApplicationsFolder()) return; } catch (e) { dialog.showErrorBox('AI Hub', 'Не вдалося перенести: ' + e.message); } }
+      if (response === 0) { try { if (app.moveToApplicationsFolder()) return; } catch (e) { dialog.showErrorBox('Orbita', 'Не вдалося перенести: ' + e.message); } }
     }
     if (IS_MAC) {
       Menu.setApplicationMenu(Menu.buildFromTemplate([
-        { label: 'AI Hub', submenu: [{ role: 'about', label: 'Про AI Hub' }, { type: 'separator' }, { role: 'hide', label: 'Сховати' }, { role: 'quit', label: 'Вийти з AI Hub' }] },
+        { label: 'Orbita', submenu: [{ role: 'about', label: 'Про Orbita' }, { type: 'separator' }, { role: 'hide', label: 'Сховати' }, { role: 'quit', label: 'Вийти з Orbita' }] },
         { label: 'Редагування', submenu: [{ role: 'undo', label: 'Скасувати' }, { role: 'redo', label: 'Повторити' }, { type: 'separator' }, { role: 'cut', label: 'Вирізати' }, { role: 'copy', label: 'Копіювати' }, { role: 'paste', label: 'Вставити' }, { role: 'selectAll', label: 'Виділити все' }] },
         { label: 'Вікно', submenu: [{ role: 'minimize', label: 'Згорнути' }, { role: 'close', label: 'Закрити' }] },
       ]));

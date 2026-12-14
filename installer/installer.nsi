@@ -1,11 +1,12 @@
-﻿; Інсталятор AI Hub (NSIS)
+﻿; Інсталятор Orbita (NSIS)
 Unicode true
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 RequestExecutionLevel user
 ManifestDPIAware true
 
-!define APPNAME "AI Hub"
+!define APPNAME "Orbita"
+!define OLDNAME "AI Hub"   ; давня назва: папка програми й ярлики старих версій
 !define EXENAME "AI Hub.exe"
 !ifndef VERSION
   !define VERSION "2.0.0"
@@ -13,8 +14,8 @@ ManifestDPIAware true
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AIHub"
 
 Name "${APPNAME}"
-OutFile "..\dist\AI-Hub-Setup-${VERSION}.exe"
-InstallDir "$LOCALAPPDATA\Programs\${APPNAME}"
+OutFile "..\dist\Orbita-Setup-${VERSION}.exe"
+InstallDir "$LOCALAPPDATA\Programs\${OLDNAME}"
 InstallDirRegKey HKCU "Software\AIHub" "InstallDir"
 BrandingText "${APPNAME} ${VERSION}"
 VIProductVersion "${VERSION}.0"
@@ -36,12 +37,12 @@ VIAddVersionKey "LegalCopyright" "${APPNAME}"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "..\build\installer-header.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Встановлення ${APPNAME}"
-!define MUI_WELCOMEPAGE_TEXT "AI Hub — робочий простір команди: GPT, Claude, Gemini та інші моделі через Zemith, командний чат і спільні промпти.$\r$\n$\r$\nНатисніть «Далі», щоб продовжити."
-!define MUI_FINISHPAGE_TITLE "AI Hub встановлено"
-!define MUI_FINISHPAGE_TEXT "Встановлення завершено. Ярлик AI Hub додано на робочий стіл і в меню «Пуск».$\r$\n$\r$\nНатисніть «Завершити», щоб закрити це вікно."
+!define MUI_WELCOMEPAGE_TEXT "Orbita — робочий простір команди: GPT, Claude, Gemini та інші моделі через Zemith, командний чат і спільні промпти.$\r$\n$\r$\nНатисніть «Далі», щоб продовжити."
+!define MUI_FINISHPAGE_TITLE "Orbita встановлено"
+!define MUI_FINISHPAGE_TEXT "Встановлення завершено. Ярлик Orbita додано на робочий стіл і в меню «Пуск».$\r$\n$\r$\nНатисніть «Завершити», щоб закрити це вікно."
 !define MUI_FINISHPAGE_BUTTON "Завершити"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXENAME}"
-!define MUI_FINISHPAGE_RUN_TEXT "Запустити AI Hub після закриття вікна"
+!define MUI_FINISHPAGE_RUN_TEXT "Запустити Orbita після закриття вікна"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
@@ -51,7 +52,7 @@ VIAddVersionKey "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Ukrainian"
 
-Section "AI Hub" SecMain
+Section "Orbita" SecMain
   SectionIn RO
   ; закрити запущену копію, щоб оновити файли
   nsExec::Exec 'taskkill /F /IM "${EXENAME}"'
@@ -60,6 +61,9 @@ Section "AI Hub" SecMain
   File /r "..\dist\win-unpacked\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
+  ; прибрати ярлики зі старою назвою
+  Delete "$DESKTOP\${OLDNAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${OLDNAME}"
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\${EXENAME}" 0
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\${EXENAME}" 0
@@ -76,7 +80,7 @@ Section "AI Hub" SecMain
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoRepair" 1
 SectionEnd
 
-; Тихе оновлення з AI Hub: після встановлення запускаємо програму знову
+; Тихе оновлення з Orbita: після встановлення запускаємо програму знову
 Function .onInstSuccess
   ${GetParameters} $R0
   ClearErrors
@@ -91,6 +95,8 @@ Section "Uninstall"
   Sleep 800
   Delete "$DESKTOP\${APPNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APPNAME}"
+  Delete "$DESKTOP\${OLDNAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${OLDNAME}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.AI Hub"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "AI Hub"
   DeleteRegKey HKCU "${UNINSTKEY}"

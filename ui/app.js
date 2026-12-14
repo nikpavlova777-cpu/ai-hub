@@ -1,4 +1,4 @@
-// Інтерфейс AI Hub
+// Інтерфейс Orbita
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -150,12 +150,12 @@ function setCollapsed(c) {
 }
 function renderSide() {
   const st = S.settings;
-  if (!st.email) { $('#side').innerHTML = `<div class="team-block"><div class="logo">AI</div><div><div class="team-name">AI Hub</div></div></div>`; return; }
+  if (!st.email) { $('#side').innerHTML = `<div class="team-block"><div class="logo"><svg viewBox="0 0 1024 1024" width="38" height="38" aria-hidden="true"><rect width="1024" height="1024" rx="260" fill="#222852"/><g transform="translate(512 512)"><ellipse rx="300" ry="118" fill="none" stroke="#8b6cff" stroke-width="64" transform="rotate(-32)"/><ellipse rx="300" ry="118" fill="none" stroke="#3ddc97" stroke-width="64" transform="rotate(32)"/><circle r="96" fill="#ffb547"/></g></svg></div><div><div class="team-name">Orbita</div></div></div>`; return; }
   const c = S.state.current, z = zemith();
   const un = unreadTotal();
   const nav = (id, icon, label, extra = '') => `<button class="nav ${c === id ? 'active' : ''}" data-id="${id}" title="${esc(label)}">${icon}<span class="lbl">${esc(label)}</span>${extra}</button>`;
   $('#side').innerHTML = `
-    <div class="team-block"><div class="logo">AI</div><div><div class="team-name">AI Hub</div><div class="team-sub">${isAdmin() ? 'Адміністратор' : 'Команда'}</div></div></div>
+    <div class="team-block"><div class="logo"><svg viewBox="0 0 1024 1024" width="38" height="38" aria-hidden="true"><rect width="1024" height="1024" rx="260" fill="#222852"/><g transform="translate(512 512)"><ellipse rx="300" ry="118" fill="none" stroke="#8b6cff" stroke-width="64" transform="rotate(-32)"/><ellipse rx="300" ry="118" fill="none" stroke="#3ddc97" stroke-width="64" transform="rotate(32)"/><circle r="96" fill="#ffb547"/></g></svg></div><div><div class="team-name">Orbita</div><div class="team-sub">${isAdmin() ? 'Адміністратор' : 'Команда'}</div></div></div>
     ${nav('home', I.home, 'Головна')}
     ${z ? nav(z.id, `<span class="ze">Ze</span>`, 'Zemith — ШІ', `<span class="st ${S.connections[z.id]?.connected ? 'on' : ''}"></span>`) : ''}
     ${nav('chat', I.chat, 'Командний чат', un ? `<span class="pill">${un}</span><span class="badge-dot"></span>` : '')}
@@ -185,7 +185,7 @@ function renderTop() {
   const s = svcById(S.state.current);
   if (!s) {
     const titles = { home: 'Головна', chat: 'Командний чат', prompts: 'Промпти команди', subs: 'Підписка', team: 'Команда', settings: 'Налаштування' };
-    $('#top').innerHTML = `<div class="top-title">${S.settings.email ? titles[S.state.current] || 'AI Hub' : 'AI Hub'}</div>`;
+    $('#top').innerHTML = `<div class="top-title">${S.settings.email ? titles[S.state.current] || 'Orbita' : 'Orbita'}</div>`;
     return;
   }
   let host = ''; try { const u = new URL(S.state.url); host = u.host + (u.pathname.length > 1 ? u.pathname : ''); } catch {}
@@ -222,7 +222,7 @@ function renderOnboarding() {
   if (!mode) {
     $('#main').innerHTML = `
       <div class="onb"><div class="onb-card">
-        <h1>Вітаємо в AI Hub</h1>
+        <h1>Вітаємо в Orbita</h1>
         <p class="lead">Робочий простір команди: GPT, Claude, Gemini та інші моделі через Zemith, командний чат і стан підписок — в одному вікні.</p>
         <div class="choice">
           <div class="box" data-mode="admin">${I.team}<div class="t">Я адміністратор</div><div class="muted">Створюю команду, додаю працівників, стежу за підписками.</div></div>
@@ -296,7 +296,7 @@ function renderHome() {
           <div class="keys">
             <kbd class="k">${mod()}+1…6</kbd><span>Перемикання розділів</span>
             <kbd class="k">${mod()}+Shift+K</kbd><span>Швидкий запит з будь-якої програми</span>
-            <kbd class="k">${mod()}+Shift+Space</kbd><span>Показати або сховати AI Hub</span>
+            <kbd class="k">${mod()}+Shift+Space</kbd><span>Показати або сховати Orbita</span>
             <kbd class="k">${mod()}+R</kbd><span>Оновити сторінку Zemith</span>
             <kbd class="k">Enter</kbd><span>Надіслати в чаті, Shift+Enter — новий рядок</span>
           </div>
@@ -647,7 +647,7 @@ function renderSubs() {
   $('#main').innerHTML = `
     <div class="page">
       <h1>Підписка</h1>
-      <p class="lead">Кожен працівник має власний тариф Zemith. Купити чи змінити його можна тут же — сторінка тарифів відкриється в AI Hub, дані картки вводяться на офіційній сторінці оплати.</p>
+      <p class="lead">Кожен працівник має власний тариф Zemith. Купити чи змінити його можна тут же — сторінка тарифів відкриється в Orbita, дані картки вводяться на офіційній сторінці оплати.</p>
       <div class="grid2">
         <div class="box stack">
           <div class="row"><div class="big-tile" style="background:var(--violet)">Ze</div><div><h2 style="margin:0">Zemith</h2><div class="muted">${esc(d.plan || 'Ваш тариф')}</div></div></div>
@@ -655,7 +655,7 @@ function renderSubs() {
           ${d.amount ? `<div class="kv"><span>Сума</span><span>${esc(d.amount)}${d.billing_period ? (d.billing_period === 'annual' ? ', щороку' : ', щомісяця') : ''}</span></div>` : ''}
           <div class="row" style="flex-wrap:wrap"><button class="btn" id="s-buy">Купити або змінити тариф</button>${zConn() ? '<button class="btn ghost" id="s-check">Оновити дані</button>' : ''}</div>
           ${S.plan && S.plan.credits != null ? `<div class="kv"><span>Кредитів залишилось</span><span>${esc(fmtCredits(S.plan.credits))}</span></div>` : ''}
-          ${S.plan && S.plan.checkedAt ? `<div class="dim" style="font-size:12.5px">Дані з профілю Zemith, ${esc(ago(S.plan.checkedAt))}</div>` : zConn() ? '' : '<div class="dim" style="font-size:12.5px">Увійдіть у Zemith, і AI Hub покаже ваш тариф і залишок кредитів.</div>'}
+          ${S.plan && S.plan.checkedAt ? `<div class="dim" style="font-size:12.5px">Дані з профілю Zemith, ${esc(ago(S.plan.checkedAt))}</div>` : zConn() ? '' : '<div class="dim" style="font-size:12.5px">Увійдіть у Zemith, і Orbita покаже ваш тариф і залишок кредитів.</div>'}
           ${b && b.health && b.health !== 'ok' && b.message ? `<div class="health"><span class="dot warn"></span><span>${esc(b.message)}</span></div>` : ''}
         </div>
         <div class="box stack">
@@ -678,19 +678,19 @@ function renderTeam() {
   $('#main').innerHTML = `
     <div class="page">
       <h1>Команда</h1>
-      <p class="lead">Додайте колег за робочою поштою. Кожен AI Hub сам повідомляє, чи підключений працівник до Zemith і чи він зараз онлайн.</p>
+      <p class="lead">Додайте колег за робочою поштою. Orbita на кожному комп’ютері сама повідомляє, чи підключений працівник до Zemith і чи він зараз онлайн.</p>
       ${!S.settings.synced ? `<div class="box" style="margin-top:24px;max-width:640px"><p>Щоб додавати працівників, підключіть Google Таблицю в налаштуваннях.</p><div style="margin-top:16px"><button class="btn" id="to-settings">Відкрити налаштування</button></div></div>` : `
       <div class="box" style="margin-top:24px">
         <h2>Додати працівника</h2>
         <div class="addrow"><input id="m-email" type="email" placeholder="Робоча пошта"><input id="m-name" placeholder="Ім’я"><button class="btn" id="m-add">${I.plus}Додати</button></div>
-        <p class="dim" style="margin-top:12px;font-size:13px">Потім надішліть колезі інсталятор AI Hub і код запрошення з налаштувань.</p>
+        <p class="dim" style="margin-top:12px;font-size:13px">Потім надішліть колезі інсталятор Orbita і код запрошення з налаштувань.</p>
       </div>
       <div class="box" style="margin-top:20px;padding:10px 8px">
         ${t.error ? `<p class="bad-t" style="padding:10px 14px">${esc(t.error)}</p>` : ''}
         ${list.length ? `<table><thead><tr><th>Працівник</th><th>Zemith</th><th>Чат</th><th></th></tr></thead><tbody>
           ${list.map(m => { const c = connOf(m.email, z.id); return `<tr>
             <td><div class="row">${avatar(m.email)}<div><div style="font-weight:700">${esc(m.name || m.email)}${m.role === 'admin' ? ' <span class="chip">адмін</span>' : ''}</div><div class="dim" style="font-size:12.5px">${esc(m.email)}</div></div></div></td>
-            <td>${!c ? '<span class="chip">AI Hub ще не запускався</span>' : c.stale ? `<span class="chip amber">Офлайн, ${esc(ago(c.checkedAt))}</span>` : c.connected ? '<span class="chip mint">Підключено</span>' : '<span class="chip">Не підключено</span>'} ${planBadge(m.email) || seatBadge(seatOf(m.email, z.id), z)}${planLine(m.email)}</td>
+            <td>${!c ? '<span class="chip">Orbita ще не запускалася</span>' : c.stale ? `<span class="chip amber">Офлайн, ${esc(ago(c.checkedAt))}</span>` : c.connected ? '<span class="chip mint">Підключено</span>' : '<span class="chip">Не підключено</span>'} ${planBadge(m.email) || seatBadge(seatOf(m.email, z.id), z)}${planLine(m.email)}</td>
             <td>${online(m.email) || m.email === me() ? '<span class="chip mint">онлайн</span>' : '<span class="dim">офлайн</span>'}</td>
             <td style="text-align:right">${m.role === 'admin' ? '' : `<button class="btn danger small" data-rm="${esc(m.email)}">Видалити</button>`}</td></tr>`; }).join('')}
           </tbody></table>` : '<div class="empty">Поки нікого немає</div>'}
@@ -701,7 +701,7 @@ function renderTeam() {
     const email = $('#m-email').value.trim(); if (!email) throw new Error('Вкажіть пошту');
     S.team = await hub.addMember({ email, name: $('#m-name').value }); toast('Працівника додано'); renderTeam();
   });
-  $$('[data-rm]').forEach(b => b.onclick = () => { if (confirm(`Видалити ${b.dataset.rm} з команди AI Hub?`)) act(b, async () => { S.team = await hub.removeMember(b.dataset.rm); renderTeam(); }); });
+  $$('[data-rm]').forEach(b => b.onclick = () => { if (confirm(`Видалити ${b.dataset.rm} з команди Orbita?`)) act(b, async () => { S.team = await hub.removeMember(b.dataset.rm); renderTeam(); }); });
 }
 
 // ---------- налаштування ----------
@@ -714,7 +714,7 @@ function renderSettings() {
         <div class="box stack">
           <h2 style="margin:0">Профіль</h2>
           <div class="kv"><span>Пошта</span><span>${esc(st.email)}</span><span>Роль</span><span>${isAdmin() ? 'Адміністратор' : 'Працівник'}</span><span>Версія</span><span>${esc(S.version)}</span></div>
-          <label class="toggle"><input type="checkbox" id="s-auto" ${st.autostart ? 'checked' : ''}> Запускати AI Hub разом із системою</label>
+          <label class="toggle"><input type="checkbox" id="s-auto" ${st.autostart ? 'checked' : ''}> Запускати Orbita разом із системою</label>
         </div>
         <div class="box stack">
           <h2 style="margin:0">Вигляд</h2>
@@ -754,7 +754,7 @@ function renderSettings() {
         </div>`}
         <div class="box stack">
           <h2 style="margin:0">Відв’язати пошту</h2>
-          <div class="muted">AI Hub на цьому комп’ютері забуде вашу пошту. Вхід у Zemith залишиться.</div>
+          <div class="muted">Orbita на цьому комп’ютері забуде вашу пошту. Вхід у Zemith залишиться.</div>
           <div><button class="btn danger" id="s-reset">Відв’язати</button></div>
         </div>
       </div>
@@ -782,7 +782,7 @@ function updateText() {
   const u = S.update || {};
   const v = `Версія ${esc(S.version)}.`;
   if (!u.enabled) return `${v} Автооновлення увімкнеться після першого випуску на GitHub.`;
-  return v + ' ' + ({ checking: 'Перевіряю…', latest: 'У вас остання версія.', downloading: `Завантажую ${esc(u.version)}: ${u.progress || 0}%`, ready: `Версія ${esc(u.version)} готова до встановлення.`, error: 'Не вдалося перевірити: ' + esc(u.message || ''), disabled: 'Автооновлення вимкнене.' }[u.status] || 'AI Hub перевіряє оновлення автоматично кожні 6 годин.');
+  return v + ' ' + ({ checking: 'Перевіряю…', latest: 'У вас остання версія.', downloading: `Завантажую ${esc(u.version)}: ${u.progress || 0}%`, ready: `Версія ${esc(u.version)} готова до встановлення.`, error: 'Не вдалося перевірити: ' + esc(u.message || ''), disabled: 'Автооновлення вимкнене.' }[u.status] || 'Orbita перевіряє оновлення автоматично кожні 6 годин.');
 }
 
 // ---------- рендер ----------
