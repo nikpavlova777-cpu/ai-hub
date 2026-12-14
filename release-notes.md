@@ -1,4 +1,8 @@
-## Orbita 3.3.1
+## Orbita 3.3.2
+
+Ярлики на робочому столі, у меню «Пуск» і закріплений значок на панелі завдань тепер отримують нову іконку Orbita одразу після оновлення.
+
+### 3.3.1
 
 Оновлення тепер приходять швидше: Orbita перевіряє їх щогодини й щоразу, коли ви відкриваєте вікно (раніше — раз на 6 годин).
 
@@ -6,6 +10,6 @@
 AI Hub тепер називається **Orbita**: нова іконка, новий інсталятор. Вхід у Zemith, чат, промпти, команда й код запрошення зберігаються.
 
 **Що завантажити**
-- Windows: `Orbita-Setup-3.3.1.exe`
-- Mac з Apple Silicon (M1–M4): `Orbita-3.3.1-mac-AppleSilicon.zip`
-- Mac з Intel: `Orbita-3.3.1-mac-Intel.zip`
+- Windows: `Orbita-Setup-3.3.2.exe`
+- Mac з Apple Silicon (M1–M4): `Orbita-3.3.2-mac-AppleSilicon.zip`
+- Mac з Intel: `Orbita-3.3.2-mac-Intel.zip`

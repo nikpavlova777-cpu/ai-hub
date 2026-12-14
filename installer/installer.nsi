@@ -61,19 +61,39 @@ Section "Orbita" SecMain
   File /r "..\dist\win-unpacked\*.*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-  ; прибрати ярлики зі старою назвою
+  ; окремий файл іконки з новою назвою: Windows не візьме стару картинку з кешу
+  File "/oname=$INSTDIR\orbita.ico" "..\build\icon.ico"
+
+  ; прибрати ярлики зі старою назвою (і для цього користувача, і спільні)
+  Delete "$DESKTOP\${OLDNAME}.lnk"
+  Delete "$DESKTOP\${APPNAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${OLDNAME}"
+  SetShellVarContext all
   Delete "$DESKTOP\${OLDNAME}.lnk"
   RMDir /r "$SMPROGRAMS\${OLDNAME}"
-  CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\${EXENAME}" 0
+  SetShellVarContext current
+
+  CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\orbita.ico" 0
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
-  CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\${EXENAME}" 0
+  CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\orbita.ico" 0
+
+  ; значок, закріплений на панелі завдань: оновити картинку, не знімаючи закріплення
+  StrCpy $0 "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+  IfFileExists "$0\${OLDNAME}.lnk" 0 +2
+    CreateShortcut "$0\${OLDNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\orbita.ico" 0
+  IfFileExists "$0\${APPNAME}.lnk" 0 +2
+    CreateShortcut "$0\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" "" "$INSTDIR\orbita.ico" 0
+
+  ; попросити Провідник перемалювати іконки
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  
   CreateShortcut "$SMPROGRAMS\${APPNAME}\Видалити ${APPNAME}.lnk" "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKCU "Software\AIHub" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayName" "${APPNAME}"
   WriteRegStr HKCU "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTKEY}" "Publisher" "${APPNAME}"
-  WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\${EXENAME}"
+  WriteRegStr HKCU "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\orbita.ico"
   WriteRegStr HKCU "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTKEY}" "NoModify" 1
