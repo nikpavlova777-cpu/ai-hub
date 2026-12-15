@@ -1,6 +1,6 @@
 {
   "name": "ai-hub",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "Orbita — робочий простір команди в Zemith",
   "main": "main.js",
   "scripts": {
@@ -98,7 +98,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/nikpavlova777-cpu/ai-hub.git"
+    "url": "https://github.com/orbita-hub/orbita.git"
   },
-  "homepage": "https://github.com/nikpavlova777-cpu/ai-hub"
+  "homepage": "https://orbita-hub.github.io/"
 }

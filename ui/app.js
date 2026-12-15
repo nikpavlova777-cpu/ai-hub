@@ -89,7 +89,7 @@ function membersFor(id) {
   const remote = S.team.billing && S.team.billing[id];
   return remote && remote.members || null;
 }
-const DOWNLOAD_URL = 'https://nikpavlova777-cpu.github.io/ai-hub/';
+const DOWNLOAD_URL = 'https://orbita-hub.github.io/';
 const PLAN_LABEL = { professional: 'Professional', plus: 'Plus', go: 'Go', lite: 'Lite', free: 'Free', tester: 'Tester' };
 function planOf(email) {
   if (email.toLowerCase() === me()) return S.plan && S.plan.plan ? S.plan : null;

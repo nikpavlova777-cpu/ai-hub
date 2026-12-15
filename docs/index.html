@@ -63,7 +63,7 @@ footer{margin-top:48px;color:var(--dim);font-size:13px}
   <p class="lead">GPT, Claude, Gemini та інші моделі через Zemith, командний чат і спільні промпти в одній програмі.</p>
 
   <div class="main">
-    <a class="btn" id="dl" href="https://github.com/nikpavlova777-cpu/ai-hub/releases/latest">
+    <a class="btn" id="dl" href="https://github.com/orbita-hub/orbita/releases/latest">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
       <span id="dl-label">Завантажити Orbita</span></a>
     <span class="meta" id="ver"></span>
@@ -72,9 +72,9 @@ footer{margin-top:48px;color:var(--dim);font-size:13px}
 
   <div class="alt">
     <h2>Усі версії</h2>
-    <a id="o-win" href="https://github.com/nikpavlova777-cpu/ai-hub/releases/latest/download/Orbita-Setup.exe"><span>Windows 10 і 11</span><small>інсталятор .exe</small></a>
-    <a id="o-arm" href="https://github.com/nikpavlova777-cpu/ai-hub/releases/latest/download/Orbita-mac-AppleSilicon.zip"><span>Mac з Apple Silicon (M1–M4)</span><small>.zip</small></a>
-    <a id="o-intel" href="https://github.com/nikpavlova777-cpu/ai-hub/releases/latest/download/Orbita-mac-Intel.zip"><span>Mac з Intel</span><small>.zip</small></a>
+    <a id="o-win" href="https://github.com/orbita-hub/orbita/releases/latest/download/Orbita-Setup.exe"><span>Windows 10 і 11</span><small>інсталятор .exe</small></a>
+    <a id="o-arm" href="https://github.com/orbita-hub/orbita/releases/latest/download/Orbita-mac-AppleSilicon.zip"><span>Mac з Apple Silicon (M1–M4)</span><small>.zip</small></a>
+    <a id="o-intel" href="https://github.com/orbita-hub/orbita/releases/latest/download/Orbita-mac-Intel.zip"><span>Mac з Intel</span><small>.zip</small></a>
   </div>
 
   <div class="steps">
@@ -83,9 +83,9 @@ footer{margin-top:48px;color:var(--dim);font-size:13px}
     <div><h3>Перший запуск</h3><p>Оберіть «Я працівник», введіть робочу пошту й код запрошення від адміністратора. Далі програма оновлюється сама.</p></div>
   </div>
 
-  <div class="share"><span>Посилання для колег:</span><code id="url">nikpavlova777-cpu.github.io/ai-hub</code><button id="copy" type="button">Скопіювати</button></div>
+  <div class="share"><span>Посилання для колег:</span><code id="url">orbita-hub.github.io</code><button id="copy" type="button">Скопіювати</button></div>
 
-  <footer>Код і всі випуски — на <a href="https://github.com/nikpavlova777-cpu/ai-hub/releases">GitHub</a>.</footer>
+  <footer>Код і всі випуски — на <a href="https://github.com/orbita-hub/orbita/releases">GitHub</a>.</footer>
 </div>
 <script>
 (function () {
@@ -126,7 +126,7 @@ footer{margin-top:48px;color:var(--dim);font-size:13px}
     document.getElementById('dl').removeAttribute('href');
     hint.textContent = 'Orbita працює на Windows і Mac. Скопіюйте посилання нижче й відкрийте його на комп’ютері.';
   }
-  fetch('https://api.github.com/repos/nikpavlova777-cpu/ai-hub/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (rel) {
+  fetch('https://api.github.com/repos/orbita-hub/orbita/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (rel) {
     if (!rel) return;
     var v = String(rel.tag_name || '').replace(/^v/, '');
     var d = new Date(rel.published_at);
@@ -137,7 +137,7 @@ footer{margin-top:48px;color:var(--dim);font-size:13px}
     });
   }).catch(function () {});
   document.getElementById('copy').onclick = function () {
-    var t = 'https://nikpavlova777-cpu.github.io/ai-hub/', b = this;
+    var t = 'https://orbita-hub.github.io/', b = this;
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = 'Скопійовано'; }, function () { b.textContent = 'Виділіть і скопіюйте'; });
     setTimeout(function () { b.textContent = 'Скопіювати'; }, 2000);
   };
