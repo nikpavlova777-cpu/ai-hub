@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { Sync } = require('./sync');
 const { Chat } = require('./chat');
 const { Ai, ORDER } = require('./ai');
+const { Agent } = require('./agent');
 const { Updater } = require('./updater');
 const updater = new Updater();
 
@@ -21,7 +22,7 @@ let win = null, ui = null, tray = null;
 let current = 'home';
 let settings = {};
 let teamCache = { team: [], statuses: [], usage: null, error: null, fetchedAt: null };
-let sync, chat, ai;
+let sync, chat, ai, agent;
 const startHidden = process.argv.includes('--hidden');
 
 // ---------- налаштування ----------
@@ -158,6 +159,7 @@ function startServices() {
   ai.loadConfig();
   ai.pullRemote();
   chat.start();
+  agent.start();
 }
 const chatBase = () => settings.chat && settings.chat.dbUrl && settings.chat.teamId ? `${settings.chat.dbUrl.replace(/\/+$/, '')}/teams/${settings.chat.teamId}` : null;
 
@@ -320,6 +322,24 @@ ipcMain.handle('proj-export', async (_e, { format, title, markdown, html }) => {
   return filePath;
 });
 
+// ---------- IPC: ШІ-агент ----------
+ipcMain.handle('agent-status', () => agent.status());
+ipcMain.handle('agent-set', (_e, d) => {
+  const cur = settings.agent || {};
+  const next = { ...cur };
+  if (typeof d.on === 'boolean') next.on = d.on;
+  if (d.daily != null && isFinite(Number(d.daily)) && Number(d.daily) >= 0) next.daily = Number(d.daily);
+  if (['econ', 'std', 'max'].includes(d.tier)) next.tier = d.tier;
+  if (typeof d.review === 'boolean') next.review = d.review;
+  saveSettings({ ...settings, agent: next });
+  if (next.on) { agent.start(); if (!cur.on) agent.openBrowser('https://duckduckgo.com/'); }
+  else agent.stopAll();
+  return agent.status();
+});
+ipcMain.handle('agent-browser', (_e, url) => { agent.openBrowser(url && /^https:\/\//.test(url) ? url : null); return true; });
+ipcMain.handle('agent-stop', () => { agent.stopTask(); return true; });
+ipcMain.handle('agent-folder', () => shell.openPath(agent.status().folder));
+
 // ---------- оновлення ----------
 ipcMain.handle('update-state', () => ({ ...updater.state, enabled: updater.enabled, version: app.getVersion() }));
 ipcMain.handle('update-check', async () => { await updater.check(true); return updater.state; });
@@ -332,7 +352,7 @@ ipcMain.handle('phone-link', () => {
   const j = Buffer.from(JSON.stringify({ e: settings.email, n: settings.name || '', i: invite })).toString('base64url');
   return `https://orbita-hub.github.io/app/#j=${j}`;
 });
-ipcMain.handle('chat-state', () => ({ projects: chat.projects, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
+ipcMain.handle('chat-state', () => ({ projects: chat.projects, agents: chat.agents, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
 ipcMain.handle('chat-react', (_e, { channel, id, emoji }) => chat.react(channel, id, emoji));
 ipcMain.handle('chat-pin', (_e, { id, on }) => chat.pin(id, on));
 ipcMain.handle('prompt-save', (_e, p) => chat.savePrompt(p));
@@ -511,7 +531,10 @@ else {
     chat.on('dm', (other, msgs) => send('chat-dm', { other, msgs }));
     chat.on('prompts', (p) => send('chat-prompts', p));
     chat.on('pins', (p) => send('chat-pins', p));
-    chat.on('projects', (p) => send('projects', p));
+    chat.on('projects', (p) => { send('projects', p); if (agent && agent.enabled && !agent.busy) setTimeout(() => agent.tick(), 1500); });
+    chat.on('agents', (a) => send('agents', a));
+    agent = new Agent({ getSettings: () => settings, saveSettings, chat, ai, dataDir: userDir() });
+    agent.on('status', (st) => send('agent', st));
     chat.on('reads', (r) => {
       const cur = settings.chatReads || {}; let changed = false; const next = { ...cur };
       for (const [ch, ts] of Object.entries(r)) if ((cur[ch] || 0) < ts) { next[ch] = ts; changed = true; }
@@ -529,7 +552,7 @@ else {
       teamCache = f.team || teamCache;
       if (f.chat) { Object.assign(chat, f.chat); chat.status = 'online'; }
       if (f.ai) { Object.assign(ai, f.ai); ai.configAt = Date.now(); }
-      if (f.live) chat.start();
+      if (f.live) { chat.start(); agent.start(); }
     } else if (isSetUp()) {
       startServices();
       const last = readJSON(statePath(), {}).last;
@@ -544,7 +567,7 @@ else {
     app.isQuitting = true;
     if (chat && !app._offlineDone) {
       e.preventDefault(); app._offlineDone = true;
-      Promise.race([Promise.all([chat.goOffline(), ai.flushUsage()]), new Promise(r => setTimeout(r, 1800))]).finally(() => app.quit());
+      Promise.race([Promise.all([chat.goOffline(), ai.flushUsage(), agent.enabled && chat.cfg ? chat.req(`agents/${agent.device}`, 'PATCH', { state: 'off' }).catch(() => {}) : null]), new Promise(r => setTimeout(r, 1800))]).finally(() => app.quit());
     }
   });
   app.on('activate', () => { if (win) { win.show(); win.focus(); } });

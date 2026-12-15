@@ -60,5 +60,10 @@ contextBridge.exposeInMainWorld('hub', {
   projEditing: (d) => invoke('proj-editing', d),
   projAi: (d) => invoke('proj-ai', d),
   projExport: (d) => invoke('proj-export', d),
+  agentStatus: () => invoke('agent-status'),
+  agentSet: (d) => invoke('agent-set', d),
+  agentBrowser: (u) => invoke('agent-browser', u),
+  agentStop: () => invoke('agent-stop'),
+  agentFolder: () => invoke('agent-folder'),
   on: (ch, cb) => ipcRenderer.on(ch, (_e, d) => cb(d)),
 });

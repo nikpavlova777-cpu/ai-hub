@@ -26,6 +26,7 @@ class Chat extends EventEmitter {
     this.prompts = {};            // id -> { title, text, author, name, ts, uses }
     this.pins = {};               // msgId -> { by, ts }
     this.projects = {};           // id -> проєкт
+    this.agents = {};             // комп’ютер-агент -> стан
     this.timer = null;
     this.status = 'off';
   }
@@ -130,6 +131,7 @@ class Chat extends EventEmitter {
     this.listen('prompts', '', (ev, d) => { Chat.apply(this.prompts, ev, d); this.emit('prompts', this.prompts); });
     this.listen('channels/general/pins', '', (ev, d) => { Chat.apply(this.pins, ev, d); this.emit('pins', this.pins); });
     this.listen('projects', '', (ev, d) => { Chat.apply(this.projects, ev, d); this.emit('projects', this.projects, d.path); });
+    this.listen('agents', '', (ev, d) => { Chat.apply(this.agents, ev, d); this.emit('agents', this.agents); });
     this.reads = {};
     this.listen(`reads/${myKey}`, '', (ev, d) => { Chat.apply(this.reads, ev, d); this.emit('reads', Chat.readsToChannels(this.reads)); });
     const beat = () => this.req(`presence/${myKey}`, 'PUT', { name: this.getSettings().name || '', email: this.me, online: true, at: { '.sv': 'timestamp' } }).catch(e => this.setStatus('error', e.message));
@@ -155,7 +157,7 @@ class Chat extends EventEmitter {
     try { await this.req(`presence/${keyOf(this.me)}`, 'PATCH', { online: false, at: { '.sv': 'timestamp' } }); } catch {}
   }
 
-  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; this.reads = {}; this.projects = {}; }
+  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; this.reads = {}; this.projects = {}; this.agents = {}; }
 
   msgPath(channel, id) {
     return channel === 'general' ? `channels/general/messages/${id}` : `dm/${pairKey(this.me, channel.replace(/^dm:/, ''))}/messages/${id}`;
@@ -202,7 +204,7 @@ class Chat extends EventEmitter {
   }
   async updateSection(id, sid, patch) {
     const allowed = {};
-    for (const k of ['title', 'owner', 'status', 'text', 'order', 'note']) if (patch[k] !== undefined) allowed[k] = k === 'text' ? String(patch[k]).slice(0, 200000) : patch[k];
+    for (const k of ['title', 'owner', 'status', 'text', 'order', 'note', 'task']) if (patch[k] !== undefined) allowed[k] = k === 'text' || k === 'task' ? String(patch[k]).slice(0, 200000) : patch[k];
     await this.req(`projects/${id}/sections/${sid}`, 'PATCH', { ...allowed, updated: { '.sv': 'timestamp' }, by: patch.by || this.me });
     this.req(`projects/${id}/updated`, 'PUT', { '.sv': 'timestamp' }).catch(() => {});
   }

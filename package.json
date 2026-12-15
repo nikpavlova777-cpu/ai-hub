@@ -1,6 +1,6 @@
 {
   "name": "ai-hub",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Orbita — Claude, GPT і Gemini з перехресною перевіркою та чат команди",
   "main": "main.js",
   "scripts": {
@@ -26,6 +26,7 @@
       "main.js",
       "preload.js",
       "ai.js",
+      "agent.js",
       "sync.js",
       "chat.js",
       "ui/**",

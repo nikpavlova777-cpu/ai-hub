@@ -520,3 +520,9 @@ body.page-ai .asst-fab { display: none; }
 .modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; width: min(920px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 14px; }
 .asm-body { overflow: auto; background: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; min-height: 200px; user-select: text; }
 html[data-theme=light] .pj-side { background: #eef0fa; }
+.pj-agents { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.pj-agents .chip .i, .agent-box b .i, #agent h2 .i { width: 15px; height: 15px; vertical-align: -2px; margin-right: 6px; }
+.agent-box { background: #8b6cff12; border: 1px solid #8b6cff44; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.agent-box textarea { min-height: 80px; resize: vertical; }
+.ag-log { font-size: 12.5px; } .ag-log summary { cursor: pointer; color: var(--muted); } .ag-log div { padding: 2px 0; }
+label.chk { display: flex; align-items: center; gap: 9px; font-size: 14px; flex-direction: row; } label.chk input { width: auto; }

@@ -1,12 +1,18 @@
 // «Проєкти»: спільна робота над одним документом. Кожен бере свою ділянку, усі бачать і можуть правити все,
 // у кожної ділянки — свій чат із ШІ з перехресною перевіркою; наприкінці ділянки збираються в один документ.
 
-const PJ = { list: {}, cur: null, sec: null, creating: false, preview: false, saving: null, dirty: false, conflict: false, assemble: false };
+const PJ = { agents: {}, list: {}, cur: null, sec: null, creating: false, preview: false, saving: null, dirty: false, conflict: false, assemble: false };
 const STATUS = { todo: ['Не почато', ''], work: ['В роботі', 'amber'], review: ['На перевірці', 'violet'], done: ['Готово', 'mint'] };
 const AGENT = 'agent';
 const secsOf = (p) => Object.entries((p && p.sections) || {}).map(([id, s]) => ({ id, ...s })).filter(s => s && s.title !== undefined).sort((a, b) => (a.order || 0) - (b.order || 0));
 const ownerName = (e) => e === AGENT ? 'ШІ-агент' : e ? nameOf(e) : 'Вільна';
 const ownerAv = (e, size = 's') => e === AGENT ? `<div class="av ${size}" style="background:#2b3263" title="ШІ-агент">${I.spark}</div>` : e ? avatar(e, size, false) : `<div class="av ${size} free" title="Вільна ділянка">+</div>`;
+const agentsOnline = () => Object.entries(PJ.agents || {}).filter(([, a]) => a && a.state && a.state !== 'off' && Date.now() - (a.at || 0) < 10 * 60 * 1000).map(([d, a]) => ({ device: d, ...a }));
+function agentStrip() {
+  const on = agentsOnline();
+  if (!on.length) return '';
+  return `<div class="pj-agents">${on.map(a => `<span class="chip ${a.state === 'work' ? 'violet' : a.state === 'limit' ? 'amber' : 'mint'}">${I.spark}ШІ-агент «${esc(a.device)}»: ${a.state === 'work' ? `працює над «${esc((a.task && a.task.title) || '')}»` : a.state === 'limit' ? 'денний ліміт вичерпано' : 'вільний'}</span>`).join('')}</div>`;
+}
 const editingNow = (s) => s && s.editing && s.editing.email && s.editing.email !== me() && Date.now() - (s.editing.at || 0) < 90000 ? s.editing : null;
 
 function renderProjects() {
@@ -23,6 +29,7 @@ function renderProjects() {
       <div class="row" style="align-items:flex-end"><div><h1>Проєкти</h1>
         <p class="lead">Один документ — кілька людей. Кожен бере свою ділянку, пише її разом із ШІ, а Orbita збирає все в готовий документ. Бачити й правити можна все — і своє, і чуже.</p></div>
         <span class="grow"></span>${PJ.creating ? '' : `<button class="btn" id="pj-new">${I.plus}Новий проєкт</button>`}</div>
+      ${agentStrip()}
       ${PJ.creating ? `<div class="box form pj-form" style="margin-top:22px;max-width:none">
         <h2 style="margin:0">Новий проєкт</h2>
         <label>Назва<input id="pj-title" placeholder="Наприклад: Комерційна пропозиція для «Альфа-Буд»"></label>
@@ -109,17 +116,19 @@ function renderSection() {
     </div>
     ${ed ? `<div class="pj-note">${esc(ed.name || ed.email)} зараз редагує цю ділянку. Ви теж можете писати — але домовтеся, щоб не перекрити одне одного.</div>` : ''}
     <div class="pj-note warn" id="sec-conflict" ${PJ.conflict ? '' : 'hidden'}>Хтось щойно змінив цю ділянку. <button class="link" id="sec-reload">Показати нову версію</button> (ваші незбережені правки пропадуть)</div>
-    ${s.owner === AGENT ? `<div class="pj-note">Цю ділянку виконує ШІ-агент на окремому комп’ютері. Опишіть завдання в полі нижче — агент візьме його, коли стан «Не почато» або «В роботі».</div>` : ''}
+    ${s.owner === AGENT ? agentBox(s) : s.note ? `<div class="pj-note">${esc(s.note)}</div>` : ''}
     ${PJ.preview ? `<div class="md pj-prev">${s.text ? md(s.text) : '<p class="dim">Поки порожньо.</p>'}</div>`
       : `<textarea id="sec-text" class="pj-text" placeholder="Пишіть тут. Можна Markdown: ## заголовок, **жирний**, списки, таблиці.\n\nАбо натисніть «ШІ для ділянки» — нейромережа напише чернетку, а дві інші її перевірять.">${esc(s.text || '')}</textarea>`}
     <div class="pj-foot dim" id="sec-foot">${s.by ? `Змінено ${esc(ago(new Date(s.updated || Date.now()).toISOString()))}, ${esc(s.by === me() ? 'вами' : s.by === AGENT ? 'ШІ-агентом' : nameOf(s.by))}` : ''}</div>`;
   const save = (patch) => hub.projSection({ id: PJ.cur, sid: s.id, patch }).catch(e => toast(e.message, true));
   $('#sec-title').onchange = (e) => save({ title: e.target.value.trim() || s.title });
-  $('#sec-owner').onchange = (e) => save({ owner: e.target.value });
+  $('#sec-owner').onchange = (e) => save(e.target.value === AGENT ? { owner: AGENT, status: 'todo' } : { owner: e.target.value });
   $('#sec-status').onchange = (e) => save({ status: e.target.value });
   if ($('#sec-take')) $('#sec-take').onclick = () => save({ owner: me(), status: s.status === 'todo' ? 'work' : s.status });
   $('#sec-prev').onclick = () => { flushSection(); PJ.preview = !PJ.preview; renderSection(); };
   $('#sec-ai').onclick = (e) => act(e.currentTarget, async () => { await flushSection(); openSectionAi(s.id); });
+  if ($('#sec-task')) $('#sec-task').onchange = (e) => save({ task: e.target.value });
+  if ($('#ag-run')) $('#ag-run').onclick = () => save({ status: 'todo', task: ($('#sec-task') || {}).value });
   if ($('#sec-reload')) $('#sec-reload').onclick = () => { PJ.conflict = false; PJ.dirty = false; renderSection(); };
   const ta = $('#sec-text');
   if (ta) {
@@ -129,6 +138,19 @@ function renderSection() {
     ta.onblur = () => { flushSection(); clearInterval(PJ.beat); hub.projEditing({ id: PJ.cur, sid: s.id, on: false }); };
   }
   bindLinks(el);
+}
+function agentBox(s) {
+  const on = agentsOnline();
+  const log = Object.values(s.agentLog || {}).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(-12);
+  const working = on.find(a => a.task && a.task.sid === PJ.sec && a.state === 'work');
+  return `<div class="agent-box">
+    <div class="row"><b>${I.spark}Завдання для ШІ-агента</b><span class="grow"></span>
+      ${working ? `<span class="chip violet">Працює: ${esc(working.step || '')}</span>` : (s.status || 'todo') === 'todo' ? `<span class="chip">${on.length ? 'У черзі — агент візьме за хвилину' : 'Чекає: жоден комп’ютер-агент зараз не увімкнений'}</span>` : `<button class="btn ghost small" id="ag-run">${s.status === 'done' || s.status === 'review' ? 'Доопрацювати ще раз' : 'Поставити в чергу'}</button>`}</div>
+    <textarea id="sec-task" rows="4" placeholder="Що саме зробити: знайти, порівняти, зібрати, написати. Звідки брати дані, який має бути результат. Агент працює в браузері й у своїй папці; оплату, надсилання й вхід на сайти він не робить — залишить це вам.">${esc(s.task || '')}</textarea>
+    ${s.note ? `<div class="pj-note">${esc(s.note)}</div>` : ''}
+    ${log.length ? `<details class="ag-log"><summary>Журнал агента (${log.length})</summary>${log.map(l => `<div><span class="dim">${esc(hm(l.at))}</span> ${esc(l.text)}</div>`).join('')}</details>` : ''}
+    <div class="dim" style="font-size:12.5px">Нижче — результат агента. Після «На перевірці» перегляньте його й поставте «Готово» або змініть завдання й натисніть «Доопрацювати ще раз».</div>
+  </div>`;
 }
 function bindLinks(root) { $$('[data-href]', root).forEach(a => a.onclick = (e) => { e.preventDefault(); hub.openLink(a.dataset.href); }); }
 async function flushSection() {
@@ -212,3 +234,5 @@ function renderAssemble() {
   }));
   $('#asm-ai').onclick = () => { PJ.assemble = false; renderAssemble(); composeAi({ text: `Вичитай цей документ, який писали кілька людей: вирівняй стиль і терміни, прибери повтори й суперечності між розділами, нічого важливого не викидай. Видай повний виправлений документ.\n\n${text}`, author: 'claude', tier: 'std' }); hub.open('ai'); };
 }
+
+function onAgents(a) { PJ.agents = a || {}; if (S.state.current === 'projects') { if (!PJ.cur) { if (!PJ.creating) renderProjects(); } else if (!$('#sec-text') || document.activeElement !== $('#sec-text')) renderSection(); } }

@@ -687,6 +687,40 @@ function renderTeam() {
 }
 
 // ---------- налаштування ----------
+function agentStateText() {
+  const a = S.agent || {};
+  if (!a.on) return '<span class="dim">Вимкнено на цьому комп’ютері</span>';
+  const st = { idle: 'Чекає на завдання', work: 'Працює', limit: 'Денний ліміт вичерпано', off: 'Вимкнено' }[a.state] || a.state;
+  return `<b>${esc(st)}</b>${a.task ? ` над «${esc(a.task.title)}» (${esc(a.task.project)})` : ''}${a.step ? `<div class="dim" style="font-size:12.5px">${esc(a.step)}</div>` : ''}<div class="dim" style="font-size:12.5px">Сьогодні витрачено $${(a.spent || 0).toFixed(2)}${a.daily ? ` з $${a.daily}` : ''}</div>`;
+}
+function agentSettings() {
+  const a = S.agent || {};
+  return `<div class="box form" style="max-width:none;grid-column:1/-1" id="agent">
+    <h2 style="margin:0">${I.spark}ШІ-агент</h2>
+    <div class="note">Увімкніть на окремому комп’ютері (наприклад, купленому для агента ноутбуці з Orbita). Агент сам бере ділянки проєктів, де «Хто» = «ШІ-агент», і виконує їх у власному вікні браузера та в папці ${esc(a.folder || '')}. Результат перевіряють GPT і Gemini, а потім людина. Оплат, надсилань, видалень і входу з паролями агент не робить — залишає це людині. Працює на Claude.</div>
+    <label class="chk"><input type="checkbox" id="ag-on" ${a.on ? 'checked' : ''}> Цей комп’ютер працює як ШІ-агент</label>
+    <div class="row" style="flex-wrap:wrap;gap:14px">
+      <label class="mini-l">Рівень<select class="mini-sel" id="ag-tier">${['econ', 'std', 'max'].map(t => `<option value="${t}" ${(a.tier || 'std') === t ? 'selected' : ''}>${TIER_LABEL[t]}</option>`).join('')}</select></label>
+      <label class="mini-l">Денний ліміт агента, $<input id="ag-daily" type="number" min="0" step="1" value="${esc(a.daily != null ? a.daily : 20)}" style="width:90px"></label>
+      <label class="chk"><input type="checkbox" id="ag-rev" ${a.review !== false ? 'checked' : ''}> Перехресна перевірка результату</label>
+    </div>
+    <div class="pj-note" id="ag-state">${agentStateText()}</div>
+    <div class="row" style="flex-wrap:wrap"><button class="btn ghost small" id="ag-br">Відкрити браузер агента</button><button class="btn ghost small" id="ag-fold">Робоча папка</button>${a.state === 'work' ? '<button class="btn danger small" id="ag-stop">Зупинити поточне завдання</button>' : ''}</div>
+    <div class="dim" style="font-size:12.5px">Потрібно, щоб агент працював у вашій CRM, пошті чи кабінеті? Відкрийте браузер агента й увійдіть туди самі — агент користуватиметься цим входом. Комп’ютер має бути увімкнений і не засинати.</div>
+  </div>`;
+}
+function bindAgent() {
+  if (!$('#ag-on')) return;
+  const set = (d) => hub.agentSet(d).then(st => { S.agent = st; renderSettings(); }).catch(e => toast(e.message, true));
+  $('#ag-on').onchange = (e) => { if (e.target.checked && !confirm('Увімкнути режим ШІ-агента на цьому комп’ютері? Агент сам виконуватиме завдання з проєктів і витрачатиме до денного ліміту.')) { e.target.checked = false; return; } set({ on: e.target.checked }); };
+  $('#ag-tier').onchange = (e) => set({ tier: e.target.value });
+  $('#ag-daily').onchange = (e) => set({ daily: e.target.value });
+  $('#ag-rev').onchange = (e) => set({ review: e.target.checked });
+  $('#ag-br').onclick = () => hub.agentBrowser();
+  $('#ag-fold').onclick = () => hub.agentFolder();
+  if ($('#ag-stop')) $('#ag-stop').onclick = () => hub.agentStop().then(() => toast('Агент зупиниться після поточного кроку'));
+}
+
 const KEY_HELP = {
   claude: ['Anthropic Console', 'https://platform.claude.com/settings/keys', 'sk-ant-…'],
   gpt: ['OpenAI Platform', 'https://platform.openai.com/api-keys', 'sk-…'],
@@ -747,6 +781,7 @@ function renderSettings() {
         ${isAdmin() ? `
         <h2 class="set-group">Для адміністратора</h2>
         ${keysBox()}
+        ${agentSettings()}
         <div class="box form" style="max-width:none">
           <h2 style="margin:0">Запросити колегу</h2>
           ${st.invite ? `<div class="note">Готове повідомлення для колеги: посилання на завантаження Orbita, що обрати при першому запуску, і код. Надішліть його в особисті.</div>
@@ -801,7 +836,7 @@ function renderSettings() {
       navigator.clipboard.writeText(`Привіт! Запрошую в Orbita — робочий простір нашої команди: Claude, GPT і Gemini, які перевіряють роботу одне одного, і чат команди в одному вікні.\n\n1. Завантаж програму: ${DOWNLOAD_URL}\n2. Встанови й обери «Я працівник».\n3. Введи свою робочу пошту і цей код:\n\n${st.invite}\n\nДалі програма сама покаже короткий старт, а помічник у правому нижньому куті відповість на питання.`);
       toast('Запрошення скопійовано');
     };
-    bindKeys();
+    bindKeys(); bindAgent();
   } else {
     $('#s-inv-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ invite: $('#s-inv').value }); toast('Код застосовано'); render(); });
   }
@@ -848,6 +883,8 @@ hub.on('state', (s) => {
 });
 hub.on('team', (t) => { S.team = t; soft(); });
 hub.on('projects', (p) => onProjects(p));
+hub.on('agents', (a) => onAgents(a));
+hub.on('agent', (st) => { S.agent = st; if (S.state.current === 'settings') { const el = $('#ag-state'); if (el) el.innerHTML = agentStateText(); } });
 hub.on('chat-status', (st) => { S.chat.status = st.status; S.chat.message = st.message; if (S.state.current === 'chat') renderChatList(); });
 hub.on('chat-general', (g) => { S.chat.general = g; soft(); });
 hub.on('chat-inbox', (ib) => { S.chat.inbox = ib; soft(); });
@@ -870,11 +907,12 @@ setInterval(() => { if (S.state.current !== 'chat') soft(); }, 60 * 1000);
   const d = await hub.init();
   Object.assign(S, { settings: d.settings, team: d.team, version: d.version });
   AI.status = d.ai || null;
+  try { S.agent = await hub.agentStatus(); } catch {}
   await initAi();
   if (isMac()) document.body.classList.add('mac');
   applyTheme();
   try { if (localStorage.getItem('aihub-collapsed')) setCollapsed(true); } catch {}
-  try { const c = await hub.chatState(); PJ.list = c.projects || {}; S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
+  try { const c = await hub.chatState(); PJ.list = c.projects || {}; PJ.agents = c.agents || {}; S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
   try { S.update = await hub.updateState(); } catch {}
   render();
   document.activeElement?.blur();
