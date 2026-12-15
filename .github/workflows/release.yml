@@ -91,6 +91,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: artifacts }
+      - name: Постійні назви файлів (для сторінки завантаження)
+        run: |
+          mkdir -p artifacts/fixed
+          for f in artifacts/windows/Orbita-Setup-*.exe; do [ -f "$f" ] && cp "$f" artifacts/fixed/Orbita-Setup.exe; done
+          for n in AppleSilicon Intel; do for f in artifacts/mac/Orbita-*-mac-$n.zip; do [ -f "$f" ] && cp "$f" "artifacts/fixed/Orbita-mac-$n.zip"; done; done
+          ls -la artifacts/fixed
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.check.outputs.version }}
@@ -101,3 +107,4 @@ jobs:
           files: |
             artifacts/windows/*.exe
             artifacts/mac/*.zip
+            artifacts/fixed/*

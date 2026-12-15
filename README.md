@@ -2,6 +2,8 @@
 
 _Раніше називалася AI Hub._
 
+**Завантажити: [nikpavlova777-cpu.github.io/ai-hub](https://nikpavlova777-cpu.github.io/ai-hub/)** — сторінка сама визначить Windows чи Mac.
+
 Orbita — настільна програма для Windows і macOS. Через неї вся команда працює в Zemith: GPT, Claude, Gemini та інші моделі за однією підпискою. Кожен працівник має власний тариф Zemith (Go або Professional).
 
 - **Головна** — хто з команди зараз онлайн, останні повідомлення, стан входу в Zemith.
@@ -16,7 +18,13 @@ Orbita — настільна програма для Windows і macOS. Чере
 
 ## Встановлення
 
-Свіжі версії — на сторінці [Releases](https://github.com/nikpavlova777-cpu/ai-hub/releases/latest). Далі програма оновлюється сама.
+Найпростіше — [сторінка завантаження](https://nikpavlova777-cpu.github.io/ai-hub/). Постійні посилання на останню версію:
+
+- Windows: https://github.com/nikpavlova777-cpu/ai-hub/releases/latest/download/Orbita-Setup.exe
+- Mac (Apple Silicon): https://github.com/nikpavlova777-cpu/ai-hub/releases/latest/download/Orbita-mac-AppleSilicon.zip
+- Mac (Intel): https://github.com/nikpavlova777-cpu/ai-hub/releases/latest/download/Orbita-mac-Intel.zip
+
+Далі програма оновлюється сама.
 
 - **Windows**: `Orbita-Setup-<версія>.exe`. Якщо з’явиться SmartScreen, натисніть «Докладніше» → «Усе одно запустити» (програма не підписана сертифікатом).
 - **Mac**: `…-mac-AppleSilicon.zip` для M1–M4 або `…-mac-Intel.zip`. Розпакуйте, перенесіть у «Програми». Перший запуск: клацніть правою кнопкою → «Відкрити».

@@ -89,6 +89,7 @@ function membersFor(id) {
   const remote = S.team.billing && S.team.billing[id];
   return remote && remote.members || null;
 }
+const DOWNLOAD_URL = 'https://nikpavlova777-cpu.github.io/ai-hub/';
 const PLAN_LABEL = { professional: 'Professional', plus: 'Plus', go: 'Go', lite: 'Lite', free: 'Free', tester: 'Tester' };
 function planOf(email) {
   if (email.toLowerCase() === me()) return S.plan && S.plan.plan ? S.plan : null;
@@ -724,7 +725,7 @@ function renderSettings() {
         <div class="box stack">
           <h2 style="margin:0">Оновлення</h2>
           <div class="muted">${updateText()}</div>
-          <div class="row"><button class="btn ghost" id="s-upd">Перевірити оновлення</button>${S.update && S.update.status === 'ready' ? '<button class="btn" id="s-upd-go">Перезапустити й оновити</button>' : ''}</div>
+          <div class="row"><button class="btn ghost" id="s-upd">Перевірити оновлення</button><button class="btn ghost" id="s-dlpage">Сторінка завантаження</button>${S.update && S.update.status === 'ready' ? '<button class="btn" id="s-upd-go">Перезапустити й оновити</button>' : ''}</div>
         </div>
         ${isAdmin() ? `
         <div class="box form" style="max-width:none">
@@ -740,8 +741,8 @@ function renderSettings() {
         </div>
         <div class="box form" style="max-width:none">
           <h2 style="margin:0">Код запрошення</h2>
-          ${st.invite ? `<div class="code">${esc(st.invite)}</div><div><button class="btn ghost" id="s-copy">Скопіювати код</button></div>
-            <div class="note">Надішліть його колегам разом з інсталятором. Код містить доступ до таблиці й чату — не публікуйте його.</div>
+          ${st.invite ? `<div class="code">${esc(st.invite)}</div><div class="row"><button class="btn" id="s-copy-msg">Скопіювати запрошення</button><button class="btn ghost" id="s-copy">Лише код</button></div>
+            <div class="note">«Скопіювати запрошення» дає готове повідомлення для колеги: посилання на завантаження Orbita і код. Надішліть його в особисті повідомлення. Код містить доступ до таблиці й чату — не публікуйте його.</div>
             <div class="note">Якщо хтось пішов з команди або код потрапив не туди — змініть його. Старий перестане працювати, історія чату й промпти збережуться. Усім іншим потрібно буде вставити новий код у налаштуваннях.</div>
             <div><button class="btn danger" id="s-rotate">Змінити код запрошення</button></div>`
             : '<div class="note">З’явиться після підключення таблиці або чату.</div>'}
@@ -770,7 +771,12 @@ function renderSettings() {
   if (isAdmin()) {
     $('#s-fb-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ chatDbUrl: $('#s-fb').value }); toast('Чат підключено'); renderSettings(); renderSide(); });
     $('#s-url-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ syncUrl: $('#s-url').value }); toast('Таблицю підключено'); renderSettings(); });
+    if ($('#s-dlpage')) $('#s-dlpage').onclick = () => hub.openLink(DOWNLOAD_URL);
     if ($('#s-copy')) $('#s-copy').onclick = () => { navigator.clipboard.writeText(st.invite); toast('Код скопійовано'); };
+    if ($('#s-copy-msg')) $('#s-copy-msg').onclick = () => {
+      navigator.clipboard.writeText(`Привіт! Запрошую в Orbita — робочий простір нашої команди (Zemith, командний чат, промпти).\n\n1. Завантаж програму для свого комп’ютера: ${DOWNLOAD_URL}\n2. Встанови й обери «Я працівник».\n3. Введи свою робочу пошту і цей код:\n\n${st.invite}`);
+      toast('Запрошення скопійовано');
+    };
     if ($('#s-ai-save')) $('#s-ai-save').onclick =(e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ aiKey: $('#s-ai').value }); toast('Ключ збережено'); renderSettings(); });
     if ($('#s-ai-test')) $('#s-ai-test').onclick = (e) => act(e.currentTarget, async () => { await hub.testAi(); toast('Ключ працює'); });
   } else {
