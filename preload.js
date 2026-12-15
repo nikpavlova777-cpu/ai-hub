@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('hub', {
   shareZemith: (d) => invoke('share-zemith', d),
   openZemithLink: (url) => ipcRenderer.send('open-zemith-link', url),
   setSidebar: (w) => ipcRenderer.send('sidebar', w),
+  assistant: (w) => ipcRenderer.send('assistant', w),
+  zemithCollab: () => invoke('zemith-collab'),
   updateState: () => invoke('update-state'),
   updateCheck: () => invoke('update-check'),
   updateInstall: () => invoke('update-install'),

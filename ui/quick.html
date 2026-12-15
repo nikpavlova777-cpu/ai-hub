@@ -21,8 +21,8 @@
     <div class="q-head"><div class="logo" style="width:26px;height:26px;border-radius:8px"><svg viewBox="0 0 1024 1024" width="26" height="26" aria-hidden="true"><rect width="1024" height="1024" fill="#141833"/><g transform="translate(512 512)"><ellipse rx="300" ry="118" fill="none" stroke="#8b6cff" stroke-width="80" transform="rotate(-32)"/><ellipse rx="300" ry="118" fill="none" stroke="#3ddc97" stroke-width="80" transform="rotate(32)"/><circle r="110" fill="#ffb547"/></g></svg></div><b>Швидкий запит</b><span>Esc — закрити</span></div>
     <textarea id="t" placeholder="Запитайте ШІ або напишіть команді"></textarea>
     <div class="q-actions">
-      <span class="hint" id="hint">Enter — у Zemith, Ctrl+Enter — у командний чат</span>
-      <button class="btn ghost small" id="chat">У командний чат</button>
+      <span class="hint" id="hint">Enter — запитати ШІ, Ctrl+Enter — написати в чат команди</span>
+      <button class="btn ghost small" id="chat">У чат команди</button>
       <button class="btn small" id="ai">Запитати ШІ</button>
     </div>
   </div>
@@ -30,7 +30,7 @@
   const t = document.getElementById('t');
   const mac = navigator.platform.toLowerCase().includes('mac');
   let hasChat = true;
-  if (mac) document.getElementById('hint').textContent = 'Enter — у Zemith, ⌘+Enter — у командний чат';
+  if (mac) document.getElementById('hint').textContent = 'Enter — запитати ШІ, ⌘+Enter — написати в чат команди';
   const go = async (mode) => { const v = t.value.trim(); if (!v) return; t.value = ''; await hub.quickSubmit({ mode, text: v }); };
   document.getElementById('ai').onclick = () => go('ai');
   document.getElementById('chat').onclick = () => go('chat');

@@ -15,9 +15,10 @@ const updater = new Updater();
 const { signInWithBrowser, cancelSignIn, finishSignIn, pickBrowser } = require('./google-auth');
 
 let SIDEBAR_W = 248;
+let ASSIST_W = 0;               // ширина панелі помічника справа
 const IS_MAC = process.platform === 'darwin';
 const TOPBAR_H = 52;
-const PAGES = ['home', 'chat', 'prompts', 'subs', 'team', 'settings'];
+const PAGES = ['home', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
 
 let win = null, ui = null, tray = null;
 const views = new Map();
@@ -89,6 +90,7 @@ function createWindow() {
     if (!startHidden || !isSetUp()) win.show();
     if (process.env.AIHUB_SHOT) setTimeout(async () => {
       if (process.env.AIHUB_PAGE) { show(process.env.AIHUB_PAGE); await new Promise(r => setTimeout(r, 700)); }
+      if (process.env.AIHUB_JS) { await ui.webContents.executeJavaScript(process.env.AIHUB_JS); await new Promise(r => setTimeout(r, 600)); }
       fs.writeFileSync(process.env.AIHUB_SHOT, (await ui.webContents.capturePage()).toPNG());
       app.isQuitting = true; app.exit(0);
     }, 1800);
@@ -109,7 +111,7 @@ function layout() {
   const [w, h] = win.getContentSize();
   ui.setBounds({ x: 0, y: 0, width: w, height: h });
   const v = views.get(current);
-  if (v) v.setBounds({ x: SIDEBAR_W, y: TOPBAR_H, width: Math.max(0, w - SIDEBAR_W), height: Math.max(0, h - TOPBAR_H) });
+  if (v) v.setBounds({ x: SIDEBAR_W, y: TOPBAR_H, width: Math.max(0, w - SIDEBAR_W - ASSIST_W), height: Math.max(0, h - TOPBAR_H) });
 }
 
 // ---------- сервіси ----------
@@ -308,8 +310,9 @@ function attachShortcuts(wc) {
   wc.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
     const ctrl = input.control || input.meta;
+    if (input.key === 'F1' && isSetUp()) { show('guide'); if (ui) ui.webContents.send('open-guide'); e.preventDefault(); return; }
     if (ctrl && /^[1-9]$/.test(input.key)) {
-      const list = ['home', ...SERVICES.map(s => s.id), 'chat', 'prompts', 'subs', 'team'];
+      const list = ['home', ...SERVICES.map(s => s.id), 'chat', 'prompts', 'subs', 'guide'];
       const id = list[Number(input.key) - 1];
       if (id && isSetUp()) { show(id); e.preventDefault(); }
     } else if (ctrl && input.key.toLowerCase() === 'r' && views.get(current)) {
@@ -448,12 +451,31 @@ ipcMain.handle('check-now', async (_e, { service, kind }) => {
   return monitor.scrapes;
 });
 
+const ZEMITH_PAGES = {
+  billing: 'https://www.zemith.com/uk/pricing',
+  workspace: 'https://www.zemith.com/app/profile?tab=workspace',
+  profile: 'https://www.zemith.com/app/profile?tab=account',
+};
 ipcMain.on('open-admin-page', (_e, { service, kind }) => {
-  const svc = SERVICES.find(s => s.id === service);
+  const url = ZEMITH_PAGES[kind]; if (!url) return;
   show(service);
-  billingMode = { service, kind };
-  views.get(service).webContents.loadURL(monitor.urlFor(svc, kind));
+  views.get(service).webContents.loadURL(url);
   sendState();
+});
+// відкрити в Zemith панель «Collaborate in this chat» для поточного чату
+ipcMain.handle('zemith-collab', async () => {
+  const v = views.get('zemith'); if (!v) return 'nochat';
+  const url = v.webContents.getURL();
+  if (!/zemith\.com\/app\/chat\/[^/?#]+/.test(url) || /\/chat\/history/.test(url)) { show('zemith'); return 'nochat'; }
+  show('zemith');
+  try {
+    const r = await v.webContents.executeJavaScript(`(() => {
+      const els = [...document.querySelectorAll('button, [role="button"], a')].filter(e => e.offsetParent !== null);
+      const hit = els.find(e => /collaborat/i.test([e.textContent, e.getAttribute('aria-label'), e.getAttribute('title')].join(' ')));
+      if (!hit) return false; hit.click(); return true;
+    })()`);
+    return r ? 'opened' : 'manual';
+  } catch { return 'manual'; }
 });
 ipcMain.handle('remember-page', () => {
   if (!billingMode) return false;
@@ -593,7 +615,7 @@ ipcMain.handle('share-zemith', async (_e, { to, note }) => {
   if (!v) throw new Error('Спочатку відкрийте чат у Zemith');
   const url = v.webContents.getURL();
   if (!/^https:\/\/(www\.)?zemith\.com\/app/.test(url) || /\/app\/?$/.test(url)) throw new Error('Відкрийте в Zemith конкретний чат, яким хочете поділитися');
-  const title = (v.webContents.getTitle() || 'Чат Zemith').replace(/\s*[|–-]\s*Zemith.*$/i, '').slice(0, 120);
+  const title = (v.webContents.getTitle() || 'Чат із ШІ').replace(/\s*[|–-]\s*Zemith.*$/i, '').slice(0, 120);
   await chat.send({ to, text: note || '', link: { kind: 'zemith', url, title } });
   return true;
 });
@@ -602,6 +624,7 @@ ipcMain.on('open-zemith-link', (_e, url) => {
   show('zemith'); views.get('zemith').webContents.loadURL(url);
 });
 ipcMain.on('sidebar', (_e, w) => { SIDEBAR_W = Math.max(60, Math.min(320, Number(w) || 248)); layout(); });
+ipcMain.on('assistant', (_e, w) => { ASSIST_W = Math.max(0, Math.min(480, Number(w) || 0)); layout(); });
 
 function unreadCount() {
   const reads = settings.chatReads || {};
@@ -680,11 +703,12 @@ function createTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Відкрити Orbita', click: () => { win.show(); win.focus(); } },
     { type: 'separator' },
-    ...SERVICES.map(s => ({ label: s.name, click: () => { win.show(); show(s.id); } })),
-    { label: 'Командний чат', click: () => { win.show(); show('chat'); } },
-    { label: 'Промпти команди', click: () => { win.show(); show('prompts'); } },
+    ...SERVICES.map(s => ({ label: 'Чат із ШІ', click: () => { win.show(); show(s.id); } })),
+    { label: 'Чат команди', click: () => { win.show(); show('chat'); } },
+    { label: 'Готові запити', click: () => { win.show(); show('prompts'); } },
     { label: 'Швидкий запит…', click: () => toggleQuick() },
-    { label: 'Підписки', click: () => { win.show(); show('subs'); } },
+    { label: 'Мій тариф', click: () => { win.show(); show('subs'); } },
+    { label: 'Довідка', click: () => { win.show(); show('guide'); } },
     { type: 'separator' },
     { label: 'Вихід', click: () => { app.isQuitting = true; app.quit(); } },
   ]));
