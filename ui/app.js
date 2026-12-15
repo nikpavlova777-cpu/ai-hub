@@ -703,19 +703,45 @@ function agentSettings() {
       <label class="mini-l">Рівень<select class="mini-sel" id="ag-tier">${['econ', 'std', 'max'].map(t => `<option value="${t}" ${(a.tier || 'std') === t ? 'selected' : ''}>${TIER_LABEL[t]}</option>`).join('')}</select></label>
       <label class="mini-l">Денний ліміт агента, $<input id="ag-daily" type="number" min="0" step="1" value="${esc(a.daily != null ? a.daily : 20)}" style="width:90px"></label>
       <label class="chk"><input type="checkbox" id="ag-rev" ${a.review !== false ? 'checked' : ''}> Перехресна перевірка результату</label>
+      <label class="mini-l">Чекати відповіді людини, хв<input id="ag-wait" type="number" min="1" max="240" value="${esc(a.waitMin || 20)}" style="width:80px"></label>
     </div>
+    <label class="chk"><input type="checkbox" id="ag-comp" ${a.computer ? 'checked' : ''}> Керувати програмами на цьому комп’ютері: мишка, клавіатура, знімки екрана (Telegram, Excel, Word, 1С та інші)</label>
+    ${a.computer ? `<div class="note">Агент працюватиме на справжньому екрані — поки він працює, не користуйтеся цим комп’ютером. ${a.platform === 'darwin' ? 'На Mac дозвольте Orbita «Універсальний доступ» і «Запис екрана» в Системних параметрах → Приватність і безпека.' : ''} Сайти агент і далі відкриває у своєму браузері — так точніше й дешевше.</div>
+      <div class="row"><button class="btn ghost small" id="ag-test">Перевірити керування</button></div>` : ''}
     <div class="pj-note" id="ag-state">${agentStateText()}</div>
     <div class="row" style="flex-wrap:wrap"><button class="btn ghost small" id="ag-br">Відкрити браузер агента</button><button class="btn ghost small" id="ag-fold">Робоча папка</button>${a.state === 'work' ? '<button class="btn danger small" id="ag-stop">Зупинити поточне завдання</button>' : ''}</div>
+    <div class="pj-note">Агент питає людину (власника проєкту) в чаті команди, якщо не знає, як щось зробити, і просить дозволу перед тим, як щось надіслати, опублікувати чи видалити. Оплат, покупок і паролів не робить ніколи.</div>
     <div class="dim" style="font-size:12.5px">Потрібно, щоб агент працював у вашій CRM, пошті чи кабінеті? Відкрийте браузер агента й увійдіть туди самі — агент користуватиметься цим входом. Комп’ютер має бути увімкнений і не засинати.</div>
   </div>`;
 }
+function skillsList() {
+  const list = Object.entries(S.skills || {}).map(([id, k]) => ({ id, ...k })).filter(k => k.text).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return list.length ? list.slice(0, 80).map(k => `<div class="skill"><b>${esc(k.app || 'Загальне')}</b><span>${esc(k.text)}</span><span class="dim">${k.by === 'agent' ? 'агент навчився сам' : esc(nameOf(k.by))}</span><button class="tb" data-skdel="${esc(k.id)}" title="Видалити навичку">×</button></div>`).join('')
+    : '<div class="dim" style="font-size:13px">Поки порожньо. Агент додаватиме сюди те, чого навчився, а ви можете навчити його самі.</div>';
+}
+function bindSkills() {
+  $$('[data-skdel]').forEach(b => b.onclick = () => { if (confirm('Видалити цю навичку агента?')) hub.skillDel(b.dataset.skdel).catch(e => toast(e.message, true)); });
+}
+function skillsBox() {
+  return `<div class="box form" style="max-width:none;grid-column:1/-1">
+    <h2 style="margin:0">Навички ШІ-агента</h2>
+    <div class="note">Що агент знає про ваші програми й сайти. Він записує сюди сам, коли розібрався, як щось зробити, і коли ви відповідаєте на його питання. Спільно для всіх комп’ютерів-агентів команди.</div>
+    <div class="addrow"><input id="sk-app" placeholder="Програма або сайт: Excel, 1С, Telegram…" style="max-width:240px"><input id="sk-text" placeholder="Як це робиться: наприклад, звіти — меню «Звіти» → «Продажі», період угорі праворуч"><button class="btn" id="sk-add">Навчити</button></div>
+    <div class="skills" id="skills">${skillsList()}</div>
+  </div>`;
+}
 function bindAgent() {
+  bindSkills();
+  if ($('#sk-add')) $('#sk-add').onclick = (e) => act(e.currentTarget, async () => { const t = $('#sk-text').value.trim(); if (!t) throw new Error('Опишіть, як це робиться'); await hub.skillAdd({ app: $('#sk-app').value.trim() || 'Загальне', text: t }); $('#sk-text').value = ''; toast('Агент запам’ятав'); });
   if (!$('#ag-on')) return;
   const set = (d) => hub.agentSet(d).then(st => { S.agent = st; renderSettings(); }).catch(e => toast(e.message, true));
   $('#ag-on').onchange = (e) => { if (e.target.checked && !confirm('Увімкнути режим ШІ-агента на цьому комп’ютері? Агент сам виконуватиме завдання з проєктів і витрачатиме до денного ліміту.')) { e.target.checked = false; return; } set({ on: e.target.checked }); };
   $('#ag-tier').onchange = (e) => set({ tier: e.target.value });
   $('#ag-daily').onchange = (e) => set({ daily: e.target.value });
   $('#ag-rev').onchange = (e) => set({ review: e.target.checked });
+  $('#ag-wait').onchange = (e) => set({ waitMin: e.target.value });
+  $('#ag-comp').onchange = (e) => { if (e.target.checked && !confirm('Дозволити агенту керувати мишкою й клавіатурою цього комп’ютера? Поки він працює, комп’ютером користуватися не можна.')) { e.target.checked = false; return; } set({ computer: e.target.checked }); };
+  if ($('#ag-test')) $('#ag-test').onclick = (e) => act(e.currentTarget, async () => { const r = await hub.agentTest(); toast(`Працює: екран ${r.w}×${r.h}, мишка рухається`); });
   $('#ag-br').onclick = () => hub.agentBrowser();
   $('#ag-fold').onclick = () => hub.agentFolder();
   if ($('#ag-stop')) $('#ag-stop').onclick = () => hub.agentStop().then(() => toast('Агент зупиниться після поточного кроку'));
@@ -782,6 +808,7 @@ function renderSettings() {
         <h2 class="set-group">Для адміністратора</h2>
         ${keysBox()}
         ${agentSettings()}
+        ${skillsBox()}
         <div class="box form" style="max-width:none">
           <h2 style="margin:0">Запросити колегу</h2>
           ${st.invite ? `<div class="note">Готове повідомлення для колеги: посилання на завантаження Orbita, що обрати при першому запуску, і код. Надішліть його в особисті.</div>
@@ -884,6 +911,7 @@ hub.on('state', (s) => {
 hub.on('team', (t) => { S.team = t; soft(); });
 hub.on('projects', (p) => onProjects(p));
 hub.on('agents', (a) => onAgents(a));
+hub.on('skills', (k) => { S.skills = k || {}; const el = $('#skills'); if (el) el.innerHTML = skillsList(); bindSkills(); });
 hub.on('agent', (st) => { S.agent = st; if (S.state.current === 'settings') { const el = $('#ag-state'); if (el) el.innerHTML = agentStateText(); } });
 hub.on('chat-status', (st) => { S.chat.status = st.status; S.chat.message = st.message; if (S.state.current === 'chat') renderChatList(); });
 hub.on('chat-general', (g) => { S.chat.general = g; soft(); });
@@ -912,7 +940,7 @@ setInterval(() => { if (S.state.current !== 'chat') soft(); }, 60 * 1000);
   if (isMac()) document.body.classList.add('mac');
   applyTheme();
   try { if (localStorage.getItem('aihub-collapsed')) setCollapsed(true); } catch {}
-  try { const c = await hub.chatState(); PJ.list = c.projects || {}; PJ.agents = c.agents || {}; S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
+  try { const c = await hub.chatState(); PJ.list = c.projects || {}; PJ.agents = c.agents || {}; S.skills = c.skills || {}; S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
   try { S.update = await hub.updateState(); } catch {}
   render();
   document.activeElement?.blur();

@@ -331,6 +331,8 @@ ipcMain.handle('agent-set', (_e, d) => {
   if (d.daily != null && isFinite(Number(d.daily)) && Number(d.daily) >= 0) next.daily = Number(d.daily);
   if (['econ', 'std', 'max'].includes(d.tier)) next.tier = d.tier;
   if (typeof d.review === 'boolean') next.review = d.review;
+  if (typeof d.computer === 'boolean') next.computer = d.computer;
+  if (d.waitMin != null && Number(d.waitMin) >= 1) next.waitMin = Math.min(240, Number(d.waitMin));
   saveSettings({ ...settings, agent: next });
   if (next.on) { agent.start(); if (!cur.on) agent.openBrowser('https://duckduckgo.com/'); }
   else agent.stopAll();
@@ -338,6 +340,9 @@ ipcMain.handle('agent-set', (_e, d) => {
 });
 ipcMain.handle('agent-browser', (_e, url) => { agent.openBrowser(url && /^https:\/\//.test(url) ? url : null); return true; });
 ipcMain.handle('agent-stop', () => { agent.stopTask(); return true; });
+ipcMain.handle('agent-test', () => agent.desk.selfTest());
+ipcMain.handle('skill-add', (_e, d) => chat.addSkill({ app: d.app, text: d.text }));
+ipcMain.handle('skill-del', (_e, id) => chat.deleteSkill(id));
 ipcMain.handle('agent-folder', () => shell.openPath(agent.status().folder));
 
 // ---------- оновлення ----------
@@ -352,7 +357,7 @@ ipcMain.handle('phone-link', () => {
   const j = Buffer.from(JSON.stringify({ e: settings.email, n: settings.name || '', i: invite })).toString('base64url');
   return `https://orbita-hub.github.io/app/#j=${j}`;
 });
-ipcMain.handle('chat-state', () => ({ projects: chat.projects, agents: chat.agents, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
+ipcMain.handle('chat-state', () => ({ projects: chat.projects, agents: chat.agents, skills: chat.skills, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
 ipcMain.handle('chat-react', (_e, { channel, id, emoji }) => chat.react(channel, id, emoji));
 ipcMain.handle('chat-pin', (_e, { id, on }) => chat.pin(id, on));
 ipcMain.handle('prompt-save', (_e, p) => chat.savePrompt(p));
@@ -535,6 +540,8 @@ else {
     chat.on('agents', (a) => send('agents', a));
     agent = new Agent({ getSettings: () => settings, saveSettings, chat, ai, dataDir: userDir() });
     agent.on('status', (st) => send('agent', st));
+    agent.hideApp = () => { if (win && !win.isMinimized() && !process.env.AIHUB_SHOT) win.minimize(); };
+    chat.on('skills', (k) => send('skills', k));
     chat.on('reads', (r) => {
       const cur = settings.chatReads || {}; let changed = false; const next = { ...cur };
       for (const [ch, ts] of Object.entries(r)) if ((cur[ch] || 0) < ts) { next[ch] = ts; changed = true; }

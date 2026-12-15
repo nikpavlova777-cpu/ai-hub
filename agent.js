@@ -7,19 +7,28 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { streamOne, ORDER, PROVIDERS, TIERS, prettyModel } = require('./ai');
+const { Desktop } = require('./desktop');
 
 const API = process.env.ORBITA_API_CLAUDE || 'https://api.anthropic.com';
 const MAX_STEPS = 120;
-const RISKY = /(оплат|сплат|купит|придба|замов|pay|buy|purchase|checkout|order now|place order|надісл|відправ|send|submit|publish|опублік|видал|delete|remove|знищ|підтвердит|confirm|transfer|переказ|sign out|вийти з акаунт)/i;
+// гроші — ніколи; надсилання, публікація, видалення — лише з дозволу людини (ask_human)
+const MONEY = /(оплат|сплат|купит|купів|придба|замовит|оформит замовл|pay|buy|purchase|checkout|order now|place order|transfer|переказ|переказа|донат|підписк|subscribe|кошик|корзин|cart|card number|номер картк)/i;
+const RISKY = /(надісл|надсил|відправ|отправ|send|submit|publish|опублік|публікув|пост\b|post\b|видал|удал|delete|remove|знищ|очист|clear all|підтвердит|confirm|sign out|вийти з акаунт|log ?out|reply all|переслат|forward)/i;
+const YES = /^\s*(так|да|yes|ок|ok|окей|можна|можно|дозволяю|разрешаю|згоден|согласен|давай|го|\+)/i;
 const today = () => new Date().toISOString().slice(0, 10);
 
 const SYSTEM = `Ти — ШІ-агент команди в програмі Orbita. Ти самостійно виконуєш завдання з ділянки спільного проєкту, як уважний працівник-людина.
 У тебе є власне вікно браузера (інструменти browser_*) і робоча папка (file_*). Працюй крок за кроком: відкрий сторінку, прочитай її (browser_read), дій, перевіряй результат.
 Правила:
-- Ти НЕ виконуєш дій, які витрачають гроші, надсилають щось від імені компанії, публікують, видаляють або змінюють акаунти. Якщо завдання цього потребує — підготуй усе до останнього кроку й додай дію в needs_human у finish.
-- Ти ніколи не вводиш паролі й коди. Якщо сайт просить увійти — додай це в needs_human.
+- Гроші: ти НІКОЛИ не платиш, не купуєш, не замовляєш і не вводиш дані карток. Підготуй усе до оплати й додай дію в needs_human.
+- Надіслати повідомлення чи лист, опублікувати, видалити, підтвердити — лише з дозволу людини: спершу виклич ask_human з approval=true і точним описом дії (кому, що саме). Без відповіді «так» — не роби, додай у needs_human.
+- Ти ніколи не вводиш паролі й коди. Якщо програма чи сайт просить увійти — додай це в needs_human.
+- Не знаєш, як щось зробити, або завдання незрозуміле — спершу пошукай у навичках і в інтернеті; якщо не вийшло — спитай людину через ask_human.
+- Дізнався щось корисне про програму чи сайт (де кнопка, як зробити операцію, що не спрацювало) — запиши коротко через remember, щоб наступного разу зробити швидше.
 - Не вигадуй факти: що знайшов — посилайся на джерело (адресу сторінки).
 - Шукай в інтернеті через browser_open на https://duckduckgo.com/html/?q=...
+- Для сайтів спершу використовуй інструменти browser_* — вони точніші й дешевші. Для програм на комп’ютері (Telegram, Excel, Word, 1С тощо) — інструмент computer, якщо він є.
+- Працюючи з computer: почни зі screenshot, клікай у центр елемента, після кожної дії дивись на новий знімок. Для click, type і key обов’язково пиши intent — що саме станеться. Програму відкривай через open_app або через меню «Пуск»/Spotlight. Для збереження файлів використовуй робочу папку.
 - Коли закінчив — виклич finish: result_markdown — готовий текст ділянки для спільного документа (Markdown), summary — 1–3 речення, що зроблено.
 - Пиши мовою завдання.`;
 
@@ -35,10 +44,19 @@ const TOOLS = [
   { name: 'file_list', description: 'Список файлів у робочій папці агента.', input_schema: { type: 'object', properties: {} } },
   { name: 'file_read', description: 'Прочитати текстовий файл з робочої папки.', input_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
   { name: 'file_write', description: 'Записати текстовий файл (txt, md, csv, json, html) у робочу папку.', input_schema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' } }, required: ['name', 'content'] } },
+  { name: 'ask_human', description: 'Спитати людину (власника проєкту) в чаті команди й дочекатися відповіді. approval=true — коли потрібен дозвіл на дію (надіслати, опублікувати, видалити): опиши дію точно.', input_schema: { type: 'object', properties: { question: { type: 'string' }, approval: { type: 'boolean' } }, required: ['question'] } },
+  { name: 'remember', description: 'Записати навичку на майбутнє: як зробити щось у конкретній програмі чи на сайті (1–3 речення).', input_schema: { type: 'object', properties: { app: { type: 'string', description: 'Програма або сайт, наприклад Excel, Telegram, prom.ua' }, lesson: { type: 'string' } }, required: ['app', 'lesson'] } },
   { name: 'note', description: 'Коротко записати в журнал ділянки, що зараз робиш (бачать колеги).', input_schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
   { name: 'finish', description: 'Завершити завдання.', input_schema: { type: 'object', properties: { result_markdown: { type: 'string' }, summary: { type: 'string' }, needs_human: { type: 'array', items: { type: 'string' }, description: 'Дії, які має зробити людина (оплата, надсилання, вхід на сайт тощо).' } }, required: ['result_markdown', 'summary'] } },
 ];
-TOOLS[TOOLS.length - 1].cache_control = { type: 'ephemeral' };
+const COMPUTER = (w, h) => ({ name: 'computer', description: `Керування екраном комп’ютера, як людина: знімок екрана ${w}×${h}, мишка й клавіатура. Координати — у пікселях знімка. Після кожної дії отримуєш новий знімок.`,
+  input_schema: { type: 'object', properties: {
+    action: { type: 'string', enum: ['screenshot', 'click', 'double_click', 'right_click', 'move', 'drag', 'scroll', 'type', 'key', 'open_app', 'wait'] },
+    x: { type: 'integer' }, y: { type: 'integer' }, x2: { type: 'integer', description: 'кінець перетягування' }, y2: { type: 'integer' },
+    text: { type: 'string', description: 'для type' }, keys: { type: 'string', description: 'для key, наприклад ctrl+s, enter, alt+tab, win' },
+    direction: { type: 'string', enum: ['up', 'down'] }, amount: { type: 'integer' }, app: { type: 'string', description: 'для open_app: excel, winword, telegram, notepad або назва програми' },
+    seconds: { type: 'number' }, intent: { type: 'string', description: 'Обов’язково для click, double_click, right_click, type, key: що станеться внаслідок дії' },
+  }, required: ['action'] } });
 
 // що бачить агент на сторінці: текст + пронумеровані елементи
 const SNAPSHOT_JS = `(() => {
@@ -60,9 +78,10 @@ class Agent extends EventEmitter {
   constructor({ getSettings, saveSettings, chat, ai, dataDir }) {
     super();
     Object.assign(this, { getSettings, saveSettings, chat, ai, dataDir });
+    this.desk = new Desktop(); this.approval = null; this.hidden = false;
     this.state = 'off'; this.task = null; this.stopFlag = false; this.win = null; this.timer = null; this.busy = false; this.lastStep = '';
   }
-  get cfg() { return { tier: 'std', daily: 20, review: true, ...(this.getSettings().agent || {}) }; }
+  get cfg() { return { tier: 'std', daily: 20, review: true, computer: false, waitMin: 20, ...(this.getSettings().agent || {}) }; }
   get enabled() { return !!(this.getSettings().agent && this.getSettings().agent.on); }
   get folder() { const f = this.cfg.folder || path.join(os.homedir(), 'Documents', 'Orbita Agent'); fs.mkdirSync(f, { recursive: true }); return f; }
   get device() { return os.hostname().replace(/[.#$[\]/]/g, '_').slice(0, 60) || 'agent'; }
@@ -73,7 +92,7 @@ class Agent extends EventEmitter {
   }
   status() {
     return { on: this.enabled, state: this.state, task: this.task && { pid: this.task.pid, sid: this.task.sid, title: this.task.title, project: this.task.project }, step: this.lastStep,
-      spent: this.spent(), daily: this.cfg.daily, tier: this.cfg.tier, review: this.cfg.review, folder: this.enabled ? this.folder : (this.cfg.folder || path.join(os.homedir(), 'Documents', 'Orbita Agent')), device: this.device };
+      spent: this.spent(), daily: this.cfg.daily, tier: this.cfg.tier, review: this.cfg.review, computer: this.cfg.computer, waitMin: this.cfg.waitMin, platform: process.platform, folder: this.enabled ? this.folder : (this.cfg.folder || path.join(os.homedir(), 'Documents', 'Orbita Agent')), device: this.device };
   }
   emitStatus() {
     const st = this.status(); this.emit('status', st);
@@ -160,9 +179,9 @@ class Agent extends EventEmitter {
         const el = await this.element(input.ref);
         if (!el) return `Елемента [${input.ref}] немає. Виклич browser_read ще раз.`;
         if (el.type === 'password') return 'Паролі агент не вводить. Додай вхід на сайт у needs_human.';
-        if (name === 'browser_click' && RISKY.test(el.label)) return `Дія «${el.label}» може витратити гроші, щось надіслати чи видалити. Агент таке не робить — додай її в needs_human і продовжуй інше.`;
+        if (name === 'browser_click') { const g = this.guard(el.label); if (g) return g; }
         if (name === 'browser_type' && input.submit && el.form && RISKY.test(await wc.executeJavaScript(`(document.querySelector('[data-orbita-ref="${Number(input.ref)}"]').closest('form').innerText || '').slice(0, 400)`).catch(() => ''))) {
-          input.submit = false;
+          const g = this.guard('надіслати форму: ' + el.label); if (g) input.submit = false;
         }
         if (name === 'browser_select') {
           const ok = await wc.executeJavaScript(`(() => { const el = document.querySelector('[data-orbita-ref="${Number(input.ref)}"]'); const o = [...(el.options || [])].find(o => o.text.trim().toLowerCase().includes(${JSON.stringify(String(input.option || '').toLowerCase())})); if (!o) return false; el.value = o.value; el.dispatchEvent(new Event('change', { bubbles: true })); return o.text; })()`);
@@ -200,8 +219,84 @@ class Agent extends EventEmitter {
         return `Записано ${name}.`;
       }
       case 'note': await this.log(t, input.text); return 'Записано в журнал.';
+      case 'remember': {
+        const app = String(input.app || 'Загальне').trim().slice(0, 60), text = String(input.lesson || '').trim().slice(0, 400);
+        if (!text) return 'Порожня навичка.';
+        await this.chat.addSkill({ app, text, by: 'agent' }); await this.log(t, `Запам’ятав навичку (${app})`);
+        return 'Запам’ятовано.';
+      }
+      case 'ask_human': return this.askHuman(t, String(input.question || ''), !!input.approval);
+      case 'computer': return this.computer(input, t);
       default: return 'Невідомий інструмент.';
     }
+  }
+
+  // перевірка дії: гроші — заборонено; надсилання/видалення — лише після дозволу людини
+  guard(text) {
+    text = String(text || '');
+    if (MONEY.test(text)) return `Дія «${text.slice(0, 120)}» пов’язана з грошима. Агент таке не робить ніколи — додай її в needs_human і продовжуй інше.`;
+    if (RISKY.test(text)) {
+      if (this.approval && this.approval.until > Date.now() && this.approval.uses > 0) { this.approval.uses--; return null; }
+      return `Дія «${text.slice(0, 120)}» щось надсилає, публікує чи видаляє. Спершу виклич ask_human з approval=true і точним описом (кому й що). Без «так» — не роби.`;
+    }
+    return null;
+  }
+  async askHuman(t, question, approval) {
+    const p = this.chat.projects[t.pid] || {};
+    const to = String(p.owner || '').toLowerCase();
+    if (!to) return 'Немає кого спитати. Продовжуй без цього або додай питання в needs_human.';
+    const self = to === this.chat.me;   // агент працює під тією ж поштою, що й власник — питаємо в «Загальному»
+    const waitMin = Math.max(1, Math.min(240, Number(this.cfg.waitMin) || 20));
+    const asked = Date.now();
+    const text = `${approval ? 'ШІ-агент просить дозволу' : 'ШІ-агент питає'} («${t.title}», проєкт «${t.project}»):\n${question}${approval ? '\n\nВідповідайте «так», щоб дозволити, або напишіть, що змінити.' : ''}`;
+    await this.chat.send({ to: self ? null : to, text });
+    if (!self) this.chat.openDm(to);
+    this.state = 'wait'; await this.log(t, `${approval ? 'Чекає дозволу' : 'Питає людину'}: ${question.slice(0, 160)}`);
+    await this.chat.updateSection(t.pid, t.sid, { note: `Агент чекає відповіді в чаті: ${question.slice(0, 200)}`, by: 'agent' }).catch(() => {});
+    let answer = null;
+    while (Date.now() - asked < waitMin * 60000 && !this.stopFlag) {
+      await new Promise(r => setTimeout(r, 4000));
+      const pool = self ? Object.values(this.chat.general || {}) : Object.values(this.chat.dms[to] || {});
+      const msgs = pool.filter(m => m && (m.ts || 0) > asked && !String(m.text || '').startsWith('ШІ-агент') && (self || m.from === to)).sort((x, y) => x.ts - y.ts);
+      if (msgs.length) { answer = msgs.map(m => m.text).join('\n'); break; }
+    }
+    this.state = 'work'; this.emitStatus();
+    if (this.stopFlag) throw new Error('Зупинено людиною');
+    if (!answer) { await this.log(t, 'Відповіді не було'); return `Відповіді немає за ${waitMin} хв. ${approval ? 'Дозволу немає — не роби цю дію, додай у needs_human.' : 'Продовжуй як вважаєш правильним або додай питання в needs_human.'}`; }
+    await this.log(t, `Відповідь: ${answer.slice(0, 160)}`);
+    if (approval) {
+      if (YES.test(answer)) { this.approval = { until: Date.now() + 10 * 60000, uses: 3 }; return `Людина дозволила: «${answer}». Можеш виконати саме цю дію (дозвіл діє 10 хв).`; }
+      return `Людина не дала дозволу: «${answer}». Не роби цю дію; врахуй відповідь.`;
+    }
+    // відповідь людини — це теж навичка на майбутнє
+    this.chat.addSkill({ app: 'Від людей', text: `${question.slice(0, 160)} → ${answer.slice(0, 220)}`, by: to }).catch(() => {});
+    return `Відповідь людини: ${answer}`;
+  }
+  async computer(input, t) {
+    if (!this.cfg.computer) return 'Керування комп’ютером вимкнене в налаштуваннях агента. Працюй через браузер або додай у needs_human.';
+    const a = input.action;
+    const needIntent = ['click', 'double_click', 'right_click', 'type', 'key'].includes(a);
+    if (needIntent && !String(input.intent || '').trim()) return 'Опиши в intent, що станеться внаслідок цієї дії, і повтори.';
+    if (needIntent) { const g = this.guard(`${input.intent} ${a === 'type' ? input.text || '' : ''}`); if (g) return g; }
+    if (!this.hidden && this.hideApp) { this.hidden = true; this.hideApp(); await new Promise(r => setTimeout(r, 400)); }
+    const d = this.desk;
+    switch (a) {
+      case 'screenshot': break;
+      case 'click': await d.click(input.x, input.y, 'left', 1); break;
+      case 'double_click': await d.click(input.x, input.y, 'left', 2); break;
+      case 'right_click': await d.click(input.x, input.y, 'right', 1); break;
+      case 'move': await d.move(input.x, input.y); break;
+      case 'drag': await d.drag(input.x, input.y, input.x2, input.y2); break;
+      case 'scroll': { const s = d.shotSize(); await d.scroll(input.x != null ? input.x : s.w / 2, input.y != null ? input.y : s.h / 2, input.direction, input.amount); break; }
+      case 'type': await d.type(input.text); break;
+      case 'key': await d.key(input.keys); break;
+      case 'open_app': await d.openApp(input.app); await new Promise(r => setTimeout(r, 2500)); break;
+      case 'wait': await new Promise(r => setTimeout(r, Math.min(10, Math.max(0.5, Number(input.seconds) || 2)) * 1000)); break;
+      default: return 'Невідома дія.';
+    }
+    if (a !== 'screenshot') await new Promise(r => setTimeout(r, 700));
+    const shot = await d.screenshot();
+    return [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: shot.jpeg } }, { type: 'text', text: `Знімок екрана ${shot.w}×${shot.h} після дії «${a}».` }];
   }
 
   async claude(body) {
@@ -222,13 +317,16 @@ class Agent extends EventEmitter {
     const first = `Проєкт: «${t.project}». Мета проєкту: ${t.goal || '(не вказано)'}\n\nТвоя ділянка: «${t.title}».\n\nЗавдання:\n${t.task}\n\n` +
       (t.previous ? `Попередній результат цієї ділянки (доопрацюй його з урахуванням завдання):\n${t.previous.slice(0, 20000)}\n\n` : '') +
       (others ? `Інші ділянки проєкту (стисло):\n${others.slice(0, 12000)}\n\n` : '') + `Сьогодні ${new Date().toLocaleDateString('uk-UA')}. Робоча папка: ${this.folder}`;
-    const messages = [{ role: 'user', content: first }];
+    const skills = this.skillsText();
+    const messages = [{ role: 'user', content: first + (skills ? `\n\nНавички, які ти вже маєш (з попередніх завдань і від людей):\n${skills}` : '') + (this.cfg.computer ? '\n\nКерування комп’ютером увімкнене: можеш працювати в програмах через інструмент computer.' : '') }];
+    const tools = this.cfg.computer ? (() => { const s = this.desk.shotSize(); const list = TOOLS.map(x => ({ ...x })); delete list[list.length - 1].cache_control; return [COMPUTER(s.w, s.h), ...list.slice(0, -1), { ...list[list.length - 1], cache_control: { type: 'ephemeral' } }]; })() : TOOLS;
+    this.approval = null; this.hidden = false;
     let cost = 0, final = null;
     for (let step = 1; step <= MAX_STEPS; step++) {
       if (this.stopFlag) throw new Error('Зупинено людиною');
       if (this.cfg.daily && this.spent() >= this.cfg.daily) throw new Error(`Денний ліміт агента $${this.cfg.daily} вичерпано`);
       this.prune(messages);
-      const r = await this.claude({ model, max_tokens: 6000, system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }], tools: TOOLS, messages });
+      const r = await this.claude({ model, max_tokens: 6000, system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }], tools, messages });
       const u = r.usage || {};
       const c = ((u.input_tokens || 0) * pi + (u.cache_creation_input_tokens || 0) * pi * 1.25 + (u.cache_read_input_tokens || 0) * pi * 0.1 + (u.output_tokens || 0) * po) / 1e6;
       cost += c; this.addSpent(c);
@@ -278,6 +376,13 @@ class Agent extends EventEmitter {
     await this.chat.updateSection(t.pid, t.sid, { text: text || t.previous || '', status: 'review', note: `${note} Вартість: $${cost.toFixed(2)}.`.trim(), by: 'agent' });
     await this.log(t, `Готово, передано на перевірку людині. Вартість $${cost.toFixed(2)}`);
     if (human.length) await this.chat.send({ to: this.ownerOf(t), text: `ШІ-агент закінчив «${t.title}» у проєкті «${t.project}». Потрібна ваша дія: ${human.join('; ')}` }).catch(() => {});
+  }
+  skillsText() {
+    const all = Object.values(this.chat.skills || {}).filter(s => s && s.text).sort((a, b) => (b.at || 0) - (a.at || 0));
+    const by = {};
+    for (const s of all) (by[s.app || 'Загальне'] = by[s.app || 'Загальне'] || []).push(s.text);
+    let out = Object.entries(by).map(([app, list]) => `${app}:\n${list.slice(0, 25).map(x => '- ' + x).join('\n')}`).join('\n');
+    return out.length > 10000 ? out.slice(0, 10000) + '\n…' : out;
   }
   ownerOf(t) { const p = this.chat.projects[t.pid] || {}; return p.owner || null; }
   // старі знімки й довгі сторінки прибираємо з історії — щоб кожен крок не дорожчав

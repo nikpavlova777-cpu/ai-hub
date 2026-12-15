@@ -27,6 +27,7 @@ class Chat extends EventEmitter {
     this.pins = {};               // msgId -> { by, ts }
     this.projects = {};           // id -> проєкт
     this.agents = {};             // комп’ютер-агент -> стан
+    this.skills = {};             // навички ШІ-агента
     this.timer = null;
     this.status = 'off';
   }
@@ -132,6 +133,7 @@ class Chat extends EventEmitter {
     this.listen('channels/general/pins', '', (ev, d) => { Chat.apply(this.pins, ev, d); this.emit('pins', this.pins); });
     this.listen('projects', '', (ev, d) => { Chat.apply(this.projects, ev, d); this.emit('projects', this.projects, d.path); });
     this.listen('agents', '', (ev, d) => { Chat.apply(this.agents, ev, d); this.emit('agents', this.agents); });
+    this.listen('agentSkills', '', (ev, d) => { Chat.apply(this.skills, ev, d); this.emit('skills', this.skills); });
     this.reads = {};
     this.listen(`reads/${myKey}`, '', (ev, d) => { Chat.apply(this.reads, ev, d); this.emit('reads', Chat.readsToChannels(this.reads)); });
     const beat = () => this.req(`presence/${myKey}`, 'PUT', { name: this.getSettings().name || '', email: this.me, online: true, at: { '.sv': 'timestamp' } }).catch(e => this.setStatus('error', e.message));
@@ -157,7 +159,7 @@ class Chat extends EventEmitter {
     try { await this.req(`presence/${keyOf(this.me)}`, 'PATCH', { online: false, at: { '.sv': 'timestamp' } }); } catch {}
   }
 
-  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; this.reads = {}; this.projects = {}; this.agents = {}; }
+  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; this.reads = {}; this.projects = {}; this.agents = {}; this.skills = {}; }
 
   msgPath(channel, id) {
     return channel === 'general' ? `channels/general/messages/${id}` : `dm/${pairKey(this.me, channel.replace(/^dm:/, ''))}/messages/${id}`;
@@ -213,6 +215,9 @@ class Chat extends EventEmitter {
   setEditing(id, sid, on) {
     return this.req(`projects/${id}/sections/${sid}/editing`, on ? 'PUT' : 'DELETE', on ? { email: this.me, name: this.getSettings().name || '', at: { '.sv': 'timestamp' } } : undefined).catch(() => {});
   }
+
+  addSkill({ app, text, by }) { return this.req('agentSkills', 'POST', { app: String(app || 'Загальне').slice(0, 60), text: String(text || '').slice(0, 500), by: by || this.me, at: { '.sv': 'timestamp' } }); }
+  deleteSkill(id) { return this.req(`agentSkills/${id}`, 'DELETE'); }
 
   // перенести всі дані команди на новий секретний код (стара адреса перестає працювати)
   async migrate(newTeamId) {

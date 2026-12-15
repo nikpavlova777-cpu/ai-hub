@@ -65,5 +65,8 @@ contextBridge.exposeInMainWorld('hub', {
   agentBrowser: (u) => invoke('agent-browser', u),
   agentStop: () => invoke('agent-stop'),
   agentFolder: () => invoke('agent-folder'),
+  agentTest: () => invoke('agent-test'),
+  skillAdd: (d) => invoke('skill-add', d),
+  skillDel: (id) => invoke('skill-del', id),
   on: (ch, cb) => ipcRenderer.on(ch, (_e, d) => cb(d)),
 });
