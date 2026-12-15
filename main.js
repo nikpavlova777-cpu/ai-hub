@@ -520,6 +520,13 @@ ipcMain.handle('update-check', async () => { await updater.check(true); return u
 ipcMain.handle('update-install', () => updater.install());
 
 // ---------- чат ----------
+// посилання для підключення телефона (QR-код): пошта, ім’я й код команди
+ipcMain.handle('phone-link', () => {
+  if (!isSetUp()) return null;
+  const invite = Sync.makeInvite(settings.syncUrl, settings.teamToken, settings.chat);
+  const j = Buffer.from(JSON.stringify({ e: settings.email, n: settings.name || '', i: invite })).toString('base64url');
+  return `https://orbita-hub.github.io/app/#j=${j}`;
+});
 ipcMain.handle('chat-state', () => ({ status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
 ipcMain.handle('chat-react', (_e, { channel, id, emoji }) => chat.react(channel, id, emoji));
 ipcMain.handle('chat-pin', (_e, { id, on }) => chat.pin(id, on));
@@ -608,7 +615,7 @@ ipcMain.handle('chat-send', (_e, m) => chat.send(m));
 ipcMain.handle('chat-open-dm', (_e, email) => { chat.openDm(email); return chat.dms[email.toLowerCase()] || {}; });
 ipcMain.handle('chat-read', (_e, { channel, ts }) => {
   const next = { ...settings, chatReads: { ...(settings.chatReads || {}), [channel]: Math.max(ts || 0, (settings.chatReads || {})[channel] || 0) } };
-  saveSettings(next); updateBadge(); return next.chatReads;
+  saveSettings(next); updateBadge(); chat.markRead(channel, ts); return next.chatReads;
 });
 ipcMain.handle('share-zemith', async (_e, { to, note }) => {
   const v = views.get('zemith');
@@ -763,6 +770,12 @@ else {
     chat.on('dm', (other, msgs) => send('chat-dm', { other, msgs }));
     chat.on('prompts', (p) => send('chat-prompts', p));
     chat.on('pins', (p) => send('chat-pins', p));
+    // прочитане на телефоні = прочитане на комп’ютері
+    chat.on('reads', (r) => {
+      const cur = settings.chatReads || {}; let changed = false; const next = { ...cur };
+      for (const [ch, ts] of Object.entries(r)) if ((cur[ch] || 0) < ts) { next[ch] = ts; changed = true; }
+      if (changed) { saveSettings({ ...settings, chatReads: next }); updateBadge(); send('chat-reads', next); }
+    });
     monitor.on('scrape', (key, res) => {
       send('scrape', { key, res });
       if (!res.busy) { const [service] = key.split(':'); checkExpiry(service, res); pushBilling(service); }

@@ -4,6 +4,7 @@
 //   dm/{keyA__keyB}/messages/{id}
 //   inbox/{myKey}/{otherKey}: { last, preview, from }
 //   presence/{key}: { name, email, online, at }
+//   reads/{key}/{general | dm_<key>}: ts — що прочитано (спільне для комп’ютера й телефона)
 // Доступ: знає teamId (у коді запрошення) — має доступ. Корінь бази закритий правилами.
 const { EventEmitter } = require('events');
 
@@ -126,9 +127,24 @@ class Chat extends EventEmitter {
     });
     this.listen('prompts', '', (ev, d) => { Chat.apply(this.prompts, ev, d); this.emit('prompts', this.prompts); });
     this.listen('channels/general/pins', '', (ev, d) => { Chat.apply(this.pins, ev, d); this.emit('pins', this.pins); });
+    this.reads = {};
+    this.listen(`reads/${myKey}`, '', (ev, d) => { Chat.apply(this.reads, ev, d); this.emit('reads', Chat.readsToChannels(this.reads)); });
     const beat = () => this.req(`presence/${myKey}`, 'PUT', { name: this.getSettings().name || '', email: this.me, online: true, at: { '.sv': 'timestamp' } }).catch(e => this.setStatus('error', e.message));
     beat();
     this.timer = setInterval(beat, 45 * 1000);
+  }
+
+  static readKey(channel) { return channel === 'general' ? 'general' : 'dm_' + keyOf(String(channel).replace(/^dm:/, '')); }
+  static readsToChannels(r) {
+    const out = {};
+    for (const [k, v] of Object.entries(r || {})) if (typeof v === 'number') out[k === 'general' ? 'general' : 'dm:' + emailOf(k.replace(/^dm_/, ''))] = v;
+    return out;
+  }
+  markRead(channel, ts) {
+    if (!this.cfg || !this.me || !ts) return;
+    const k = Chat.readKey(channel);
+    if ((this.reads && this.reads[k] || 0) >= ts) return;
+    this.req(`reads/${keyOf(this.me)}/${k}`, 'PUT', ts).catch(() => {});
   }
 
   async goOffline() {
@@ -136,7 +152,7 @@ class Chat extends EventEmitter {
     try { await this.req(`presence/${keyOf(this.me)}`, 'PATCH', { online: false, at: { '.sv': 'timestamp' } }); } catch {}
   }
 
-  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; }
+  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; this.reads = {}; }
 
   msgPath(channel, id) {
     return channel === 'general' ? `channels/general/messages/${id}` : `dm/${pairKey(this.me, channel.replace(/^dm:/, ''))}/messages/${id}`;

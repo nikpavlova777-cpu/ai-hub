@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.orbitahub.orbita",
+  "appName": "Orbita",
+  "webDir": "www",
+  "server": { "url": "https://orbita-hub.github.io/app/", "cleartext": false },
+  "android": { "backgroundColor": "#0f1224" }
+}

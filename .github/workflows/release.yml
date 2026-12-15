@@ -82,8 +82,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: mac, path: dist/Orbita-*-mac-*.zip }
 
+  android:
+    needs: check
+    if: needs.check.outputs.exists == 'false'
+    uses: ./.github/workflows/android.yml
+
   release:
-    needs: [check, windows, mac]
+    needs: [check, windows, mac, android]
     # Windows-реліз виходить, навіть якщо збірка для Mac не вдалася
     if: always() && needs.check.outputs.exists == 'false' && needs.windows.result == 'success'
     runs-on: ubuntu-latest
@@ -96,6 +101,7 @@ jobs:
           mkdir -p artifacts/fixed
           for f in artifacts/windows/Orbita-Setup-*.exe; do [ -f "$f" ] && cp "$f" artifacts/fixed/Orbita-Setup.exe; done
           for n in AppleSilicon Intel; do for f in artifacts/mac/Orbita-*-mac-$n.zip; do [ -f "$f" ] && cp "$f" "artifacts/fixed/Orbita-mac-$n.zip"; done; done
+          [ -f artifacts/android/Orbita-Android.apk ] && cp artifacts/android/Orbita-Android.apk artifacts/fixed/Orbita-Android.apk || true
           ls -la artifacts/fixed
       - uses: softprops/action-gh-release@v2
         with:

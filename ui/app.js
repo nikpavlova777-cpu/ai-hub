@@ -35,6 +35,30 @@ const isMac = () => S.settings.platform === 'darwin';
 const mod = () => isMac() ? '⌘' : 'Ctrl';
 
 // ---------- утиліти ----------
+function qrSvg(text, px = 220, ecc = 'M') {
+  try { const q = qrcode(0, ecc); q.addData(text); q.make(); const n = q.getModuleCount(); let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c},${r}h1v1h-1z`;
+    return `<svg class="qr" viewBox="-3 -3 ${n + 6} ${n + 6}" width="${px}" height="${px}" shape-rendering="crispEdges"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  } catch { return ''; }
+}
+const ZEMITH_MOBILE = 'https://www.zemith.com/mobile';
+function phoneBox() {
+  return `<div class="box stack phone-box" id="phone">
+    <h2 style="margin:0">Orbita на телефоні</h2>
+    <div class="muted">Той самий чат команди, готові запити й тариф — на телефоні. ШІ на телефоні працює в застосунку Zemith.</div>
+    <div class="qr-row">
+      <div class="qr-step"><span class="n">1</span><b>Встановіть Zemith і увійдіть</b><span class="muted">Наведіть камеру телефона на код, встановіть Zemith і <b>увійдіть тією самою поштою</b>: ${esc(S.settings.email)}. Тоді на телефоні будуть ваш тариф і всі ваші чати з ШІ.</span>${qrSvg(ZEMITH_MOBILE, 168)}</div>
+      <div class="qr-step"><span class="n">2</span><b>Підключіть Orbita</b><span class="muted">Наведіть камеру на цей код — Orbita на телефоні відкриється й підключиться сама. Потім додайте її на екран телефона.</span><div id="phone-qr" class="qr-wrap"><div class="dim">Готую код…</div></div></div>
+    </div>
+    <div class="dim" style="font-size:12.5px">Код підключає саме вас до команди — не показуйте його стороннім. Інструкції для Android та iPhone: <button class="link" id="ph-site">orbita-hub.github.io</button></div>
+  </div>`;
+}
+async function fillPhoneQr() {
+  const el = $('#phone-qr'); if (!el) return;
+  const link = await hub.phoneLink().catch(() => null);
+  el.innerHTML = link ? qrSvg(link, 230, 'L') : '<div class="dim">Спершу прив’яжіть пошту</div>';
+  if ($('#ph-site')) $('#ph-site').onclick = () => hub.openLink(DOWNLOAD_URL);
+}
 function toast(t, err) { const el = $('#toast'); el.textContent = t; el.className = 'toast on' + (err ? ' err' : ''); clearTimeout(el._t); el._t = setTimeout(() => el.className = 'toast', err ? 4500 : 1900); }
 function ago(iso) {
   if (!iso) return '';
@@ -134,6 +158,7 @@ function unreadGeneral() { const r = S.chat.reads.general || 0; return msgsOf(S.
 function unreadDm(e) { const v = S.chat.inbox[e]; return v && v.from !== me() && (v.last || 0) > (S.chat.reads['dm:' + e] || 0) ? 1 : 0; }
 function unreadTotal() { return unreadGeneral() + Object.keys(S.chat.inbox).reduce((n, e) => n + unreadDm(e), 0); }
 const chatReady = () => !!S.settings.chat;
+const phoneDone = () => { try { return !!localStorage.getItem('orbita-phone-done'); } catch { return false; } };
 
 // ---------- тема ----------
 function applyTheme() {
@@ -292,6 +317,11 @@ function renderHome() {
                 <div class="sub">${online(e) ? 'онлайн' : (S.chat.presence[e] && S.chat.presence[e].at ? 'був(ла) ' + ago(S.chat.presence[e].at) : 'ще не заходив(ла)')}</div></div></div>`).join('')}</div>`
             : `<div class="empty">Тут з’являться колеги, щойно вони підключаться.</div>`}
         </div>
+        ${phoneDone() ? '' : `<div class="box stack phone-nudge">
+          <h2 style="margin:0">Zemith і Orbita на телефоні</h2>
+          <div class="muted">Встановіть на телефон <b>Zemith</b> і увійдіть <b>тією самою робочою поштою</b>. Потім підключіть Orbita — чат команди й запити будуть ті самі, що тут.</div>
+          <div class="row" style="flex-wrap:wrap"><button class="btn small" id="h-phone">Підключити телефон</button><button class="btn ghost small" id="h-phone-ok">Уже зроблено</button></div>
+        </div>`}
         <div class="box stack">
           <h2 style="margin:0">Працювати разом з ШІ</h2>
           <div class="muted">Запросіть колегу у свій чат із ШІ: він побачить усю розмову й файли і зможе продовжити.</div>
@@ -327,6 +357,8 @@ function renderHome() {
   $('#h-chat').onclick = () => { S.target = 'general'; hub.open('chat'); };
   $('#h-subs').onclick = () => hub.open('subs');
   $('#h-guide').onclick = () => openGuide('start');
+  if ($('#h-phone')) $('#h-phone').onclick = () => { S.goPhone = true; hub.open('settings'); };
+  if ($('#h-phone-ok')) $('#h-phone-ok').onclick = () => { try { localStorage.setItem('orbita-phone-done', '1'); } catch {} renderHome(); };
   renderTaskPicker($('#h-tasks'));
   bindActions($('#main .side-col'));
   if ($('#h-out')) $('#h-out').onclick = () => { if (confirm('Вийти з Zemith на цьому комп’ютері?')) { hub.signOutService(z.id); toast('Ви вийшли з Zemith'); } };
@@ -727,6 +759,7 @@ function renderSettings() {
           <div class="kv"><span>Пошта</span><span>${esc(st.email)}</span><span>Роль</span><span>${isAdmin() ? 'Адміністратор' : 'Працівник'}</span><span>Версія</span><span>${esc(S.version)}</span></div>
           <label class="toggle"><input type="checkbox" id="s-auto" ${st.autostart ? 'checked' : ''}> Запускати Orbita разом із системою</label>
         </div>
+        ${phoneBox()}
         <div class="box stack">
           <h2 style="margin:0">Вигляд</h2>
           <label class="form" style="max-width:none"><span class="muted" style="font-weight:600;font-size:13px">Тема</span>
@@ -773,6 +806,8 @@ function renderSettings() {
         </div>
       </div>
     </div>`;
+  fillPhoneQr();
+  if (S.goPhone) { S.goPhone = false; setTimeout(() => { const p = $('#phone'); if (p) { p.scrollIntoView({ block: 'center' }); p.classList.add('flash'); } }, 50); }
   $('#s-auto').onchange = (e) => act(null, async () => { S.settings = await hub.saveSettings({ autostart: e.target.checked }); });
   let pref = 'dark'; try { pref = localStorage.getItem('aihub-theme') || 'dark'; } catch {}
   $('#s-theme').value = pref;
@@ -843,6 +878,7 @@ hub.on('chat-inbox', (ib) => { S.chat.inbox = ib; soft(); });
 hub.on('chat-presence', (p) => { S.chat.presence = p; soft(); });
 hub.on('chat-dm', ({ other, msgs }) => { S.chat.dms[other] = msgs; if (S.state.current === 'chat') renderThread(); });
 hub.on('chat-prompts', (p) => { S.chat.prompts = p; if (S.state.current === 'prompts' && !S.editing && !document.activeElement?.matches('input, textarea')) renderPrompts(); });
+hub.on('chat-reads', (r) => { S.chat.reads = { ...S.chat.reads, ...r }; soft(); });
 hub.on('chat-pins', (p) => { S.chat.pins = p; if (S.state.current === 'chat') renderThread(); });
 hub.on('update', (u) => { S.update = u; renderSide(); if (S.state.current === 'settings' && !document.activeElement?.matches('input, textarea')) renderSettings(); });
 hub.on('chat-goto', (t) => { if (t && t.channel) { S.target = t.channel; if (S.state.current === 'chat') renderChat(); } });

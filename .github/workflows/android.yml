@@ -1,0 +1,41 @@
+name: Android
+
+# Android-застосунок Orbita: оболонка Capacitor над https://orbita-hub.github.io/app/
+# Сам вміст оновлюється з сайту, тож APK потрібно перезбирати лише при змінах у mobile/.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+      - name: Android project
+        run: |
+          npx cap add android
+          node patch-manifest.mjs
+          npx capacitor-assets generate --android --iconBackgroundColor '#141833' --iconBackgroundColorDark '#141833' --splashBackgroundColor '#0f1224' --splashBackgroundColorDark '#0f1224'
+          npx cap sync android
+      - name: Build APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -q
+          mkdir -p ../../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/Orbita-Android.apk
+          ls -la ../../dist
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: dist/Orbita-Android.apk }

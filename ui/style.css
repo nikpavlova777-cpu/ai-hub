@@ -373,3 +373,17 @@ html[data-theme=light] .asst-panel { background: #f6f7fd; }
 html[data-theme=light] .advice, html[data-theme=light] .map > div, html[data-theme=light] .check li { background: #f6f7fd; }
 html[data-theme=light] .steps .n, html[data-theme=light] .check .n { color: #5a3ae6; }
 @media (max-width: 1100px) { .guide-wrap { grid-template-columns: 1fr; } .toc { position: static; flex-direction: row; flex-wrap: wrap; } }
+
+/* ---------- телефон ---------- */
+.phone-box { grid-column: 1 / -1; }
+.phone-box.flash { animation: flash 1.4s ease-out; }
+.qr-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.qr-step { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "n t" "d d" "q q"; gap: 8px 12px; align-items: center;
+  padding: 16px; border-radius: 16px; background: var(--ink); border: 1px solid var(--line); }
+.qr-step .n { grid-area: n; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 700 12px/1 var(--display); background: #8b6cff2e; color: #c9bcff; }
+.qr-step > b { grid-area: t; }
+.qr-step > .muted { grid-area: d; font-size: 13.5px; }
+.qr-step .qr, .qr-step .qr-wrap { grid-area: q; justify-self: center; margin-top: 6px; }
+.qr { border-radius: 12px; display: block; }
+.qr-wrap { min-height: 230px; display: grid; place-items: center; }
+html[data-theme=light] .qr-step { background: #f6f7fd; }

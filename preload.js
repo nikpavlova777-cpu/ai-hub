@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('hub', {
   chatSend: (m) => invoke('chat-send', m),
   chatOpenDm: (email) => invoke('chat-open-dm', email),
   chatRead: (d) => invoke('chat-read', d),
+  phoneLink: () => invoke('phone-link'),
   shareZemith: (d) => invoke('share-zemith', d),
   openZemithLink: (url) => ipcRenderer.send('open-zemith-link', url),
   setSidebar: (w) => ipcRenderer.send('sidebar', w),
