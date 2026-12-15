@@ -247,6 +247,7 @@ function renderHome() {
         <div class="actions">
           ${!ok.length && isAdmin() ? `<button class="btn" id="h-keys">Додати ключі нейромереж</button>` : `<button class="btn" id="h-ai">${I.spark}Нове завдання для ШІ</button>`}
           <button class="btn ghost" id="h-chat">${I.chat}Написати команді</button>
+          ${isAdmin() && setupSteps().some(x => !x.done) ? `<button class="btn ghost" data-go="guide:setup">Повне налаштування: ${setupSteps().filter(x => x.done).length} з ${setupSteps().length}</button>` : ''}
           <button class="btn ghost" id="h-guide">${I.help}Як усе працює</button>
         </div>
       </section>
@@ -305,6 +306,7 @@ function renderHome() {
   if ($('#h-phone')) $('#h-phone').onclick = () => { S.goPhone = true; hub.open('settings'); };
   if ($('#h-phone-ok')) $('#h-phone-ok').onclick = () => { try { localStorage.setItem('orbita-phone-done', '1'); } catch {} renderHome(); };
   renderTaskPicker($('#h-tasks'));
+  bindActions($('.hero'));
   if ($('#h-setup')) $('#h-setup').onclick = () => hub.open('settings');
   $$('[data-dm]').forEach(p => p.onclick = () => { S.target = 'dm:' + p.dataset.dm; hub.open('chat'); });
   $$('[data-goto]').forEach(p => p.onclick = () => { S.target = p.dataset.goto; hub.open('chat'); });
@@ -804,11 +806,12 @@ function renderSettings() {
           <div class="muted">${updateText()}</div>
           <div class="row"><button class="btn ghost" id="s-upd">Перевірити оновлення</button><button class="btn ghost" id="s-dlpage">Сторінка завантаження</button>${S.update && S.update.status === 'ready' ? '<button class="btn" id="s-upd-go">Перезапустити й оновити</button>' : ''}</div>
         </div>
+        <h2 class="set-group">ШІ-агент</h2>
+        ${agentSettings()}
+        ${skillsBox()}
         ${isAdmin() ? `
         <h2 class="set-group">Для адміністратора</h2>
         ${keysBox()}
-        ${agentSettings()}
-        ${skillsBox()}
         <div class="box form" style="max-width:none">
           <h2 style="margin:0">Запросити колегу</h2>
           ${st.invite ? `<div class="note">Готове повідомлення для колеги: посилання на завантаження Orbita, що обрати при першому запуску, і код. Надішліть його в особисті.</div>
@@ -844,7 +847,8 @@ function renderSettings() {
       </div>
     </div>`;
   fillPhoneQr();
-  if (S.goKeys) { S.goKeys = false; setTimeout(() => { const p = $('#keys'); if (p) { p.scrollIntoView({ block: 'start' }); p.classList.add('flash'); } }, 50); }
+  if (S.goKeys) { S.goKeys = false; S.goTo = 'keys'; }
+  if (S.goTo) { const id = S.goTo; S.goTo = null; setTimeout(() => { const p = $('#' + id); if (p) { const box = p.closest('.box') || p; box.scrollIntoView({ block: 'start' }); box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash'); } }, 50); }
   if (S.goPhone) { S.goPhone = false; setTimeout(() => { const p = $('#phone'); if (p) { p.scrollIntoView({ block: 'center' }); p.classList.add('flash'); } }, 50); }
   $('#s-auto').onchange = (e) => act(null, async () => { S.settings = await hub.saveSettings({ autostart: e.target.checked }); });
   let pref = 'dark'; try { pref = localStorage.getItem('aihub-theme') || 'dark'; } catch {}
