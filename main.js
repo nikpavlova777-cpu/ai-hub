@@ -354,7 +354,8 @@ ipcMain.handle('update-install', () => updater.install());
 ipcMain.handle('phone-link', () => {
   if (!isSetUp()) return null;
   const invite = Sync.makeInvite(settings.syncUrl, settings.teamToken, settings.chat);
-  const j = Buffer.from(JSON.stringify({ e: settings.email, n: settings.name || '', i: invite })).toString('base64url');
+  // адміністратору — з правом запрошувати людей з телефона
+  const j = Buffer.from(JSON.stringify({ e: settings.email, n: settings.name || '', i: invite, ...(isAdmin() && settings.adminToken ? { a: settings.adminToken } : {}) })).toString('base64url');
   return `https://orbita-hub.github.io/app/#j=${j}`;
 });
 ipcMain.handle('chat-state', () => ({ projects: chat.projects, agents: chat.agents, skills: chat.skills, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));

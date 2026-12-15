@@ -51,7 +51,7 @@ function phoneBox() {
       <div class="qr-step"><span class="n">1</span><b>Наведіть камеру телефона на код</b><span class="muted">Orbita на телефоні відкриється й підключиться сама — під вашою поштою ${esc(S.settings.email)}.</span><div id="phone-qr" class="qr-wrap"><div class="dim">Готую код…</div></div></div>
       <div class="qr-step"><span class="n">2</span><b>Додайте на екран телефона</b><span class="muted"><b>iPhone:</b> у Safari «Поділитися» → «На екран Домівка».<br><b>Android:</b> встановіть застосунок Orbita з сайту або в меню браузера «Встановити застосунок».</span></div>
     </div>
-    <div class="dim" style="font-size:12.5px">Код підключає саме вас до команди — не показуйте його стороннім. Інструкції: <button class="link" id="ph-site">orbita-hub.github.io</button></div>
+    <div class="dim" style="font-size:12.5px">${isAdmin() ? 'Код підключає вас як адміністратора: з телефона можна буде запрошувати й видаляти людей. ' : ''}Код підключає саме вас до команди — не показуйте його стороннім. Інструкції: <button class="link" id="ph-site">orbita-hub.github.io</button></div>
   </div>`;
 }
 async function fillPhoneQr() {
