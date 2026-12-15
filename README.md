@@ -1,6 +1,5 @@
 # Orbita — робочий простір команди в Zemith
 
-_Раніше називалася AI Hub._
 
 **Завантажити: [orbita-hub.github.io](https://orbita-hub.github.io/)** — сторінка сама визначить Windows чи Mac.
 
