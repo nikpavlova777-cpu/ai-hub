@@ -5,6 +5,7 @@
 //   inbox/{myKey}/{otherKey}: { last, preview, from }
 //   presence/{key}: { name, email, online, at }
 //   reads/{key}/{general | dm_<key>}: ts — що прочитано (спільне для комп’ютера й телефона)
+//   projects/{id}: { title, goal, owner, created, updated, sections/{sid}: { title, order, owner, status, text, updated, by, editing } }
 // Доступ: знає teamId (у коді запрошення) — має доступ. Корінь бази закритий правилами.
 const { EventEmitter } = require('events');
 
@@ -24,6 +25,7 @@ class Chat extends EventEmitter {
     this.presence = {};           // email -> { name, online, at }
     this.prompts = {};            // id -> { title, text, author, name, ts, uses }
     this.pins = {};               // msgId -> { by, ts }
+    this.projects = {};           // id -> проєкт
     this.timer = null;
     this.status = 'off';
   }
@@ -127,6 +129,7 @@ class Chat extends EventEmitter {
     });
     this.listen('prompts', '', (ev, d) => { Chat.apply(this.prompts, ev, d); this.emit('prompts', this.prompts); });
     this.listen('channels/general/pins', '', (ev, d) => { Chat.apply(this.pins, ev, d); this.emit('pins', this.pins); });
+    this.listen('projects', '', (ev, d) => { Chat.apply(this.projects, ev, d); this.emit('projects', this.projects, d.path); });
     this.reads = {};
     this.listen(`reads/${myKey}`, '', (ev, d) => { Chat.apply(this.reads, ev, d); this.emit('reads', Chat.readsToChannels(this.reads)); });
     const beat = () => this.req(`presence/${myKey}`, 'PUT', { name: this.getSettings().name || '', email: this.me, online: true, at: { '.sv': 'timestamp' } }).catch(e => this.setStatus('error', e.message));
@@ -152,7 +155,7 @@ class Chat extends EventEmitter {
     try { await this.req(`presence/${keyOf(this.me)}`, 'PATCH', { online: false, at: { '.sv': 'timestamp' } }); } catch {}
   }
 
-  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; this.reads = {}; }
+  stop() { clearInterval(this.timer); for (const p of [...this.streams.keys()]) this.unlisten(p); this.dms = {}; this.prompts = {}; this.pins = {}; this.reads = {}; this.projects = {}; }
 
   msgPath(channel, id) {
     return channel === 'general' ? `channels/general/messages/${id}` : `dm/${pairKey(this.me, channel.replace(/^dm:/, ''))}/messages/${id}`;
@@ -177,6 +180,37 @@ class Chat extends EventEmitter {
   }
   deletePrompt(id) { return this.req(`prompts/${id}`, 'DELETE'); }
   usePrompt(id) { const p = this.prompts[id]; if (p) return this.req(`prompts/${id}/uses`, 'PUT', (p.uses || 0) + 1).catch(() => {}); }
+
+  // ---------- спільні проєкти ----------
+  async createProject({ title, goal, sections }) {
+    title = String(title || '').trim().slice(0, 140); if (!title) throw new Error('Вкажіть назву проєкту');
+    const now = { '.sv': 'timestamp' };
+    const secs = {};
+    (sections || []).map(t => String(t).trim()).filter(Boolean).slice(0, 40).forEach((t, i) => {
+      secs['s' + Date.now().toString(36) + i] = { title: t.slice(0, 140), order: i, owner: '', status: 'todo', text: '', updated: now, by: this.me };
+    });
+    const r = await this.req('projects', 'POST', { title, goal: String(goal || '').slice(0, 4000), owner: this.me, created: now, updated: now, sections: secs });
+    return r.name;
+  }
+  updateProject(id, patch) { return this.req(`projects/${id}`, 'PATCH', { ...patch, updated: { '.sv': 'timestamp' } }); }
+  deleteProject(id) { return this.req(`projects/${id}`, 'DELETE'); }
+  async addSection(id, title, owner) {
+    const p = this.projects[id] || {}; const order = Object.values(p.sections || {}).reduce((m, s) => Math.max(m, (s && s.order) || 0), -1) + 1;
+    const r = await this.req(`projects/${id}/sections`, 'POST', { title: String(title || 'Нова ділянка').slice(0, 140), order, owner: owner || '', status: 'todo', text: '', updated: { '.sv': 'timestamp' }, by: this.me });
+    this.req(`projects/${id}/updated`, 'PUT', { '.sv': 'timestamp' }).catch(() => {});
+    return r.name;
+  }
+  async updateSection(id, sid, patch) {
+    const allowed = {};
+    for (const k of ['title', 'owner', 'status', 'text', 'order', 'note']) if (patch[k] !== undefined) allowed[k] = k === 'text' ? String(patch[k]).slice(0, 200000) : patch[k];
+    await this.req(`projects/${id}/sections/${sid}`, 'PATCH', { ...allowed, updated: { '.sv': 'timestamp' }, by: patch.by || this.me });
+    this.req(`projects/${id}/updated`, 'PUT', { '.sv': 'timestamp' }).catch(() => {});
+  }
+  deleteSection(id, sid) { return this.req(`projects/${id}/sections/${sid}`, 'DELETE'); }
+  // хто зараз редагує ділянку (оновлюється, поки курсор у полі)
+  setEditing(id, sid, on) {
+    return this.req(`projects/${id}/sections/${sid}/editing`, on ? 'PUT' : 'DELETE', on ? { email: this.me, name: this.getSettings().name || '', at: { '.sv': 'timestamp' } } : undefined).catch(() => {});
+  }
 
   // перенести всі дані команди на новий секретний код (стара адреса перестає працювати)
   async migrate(newTeamId) {

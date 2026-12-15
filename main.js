@@ -15,7 +15,7 @@ const updater = new Updater();
 
 const IS_MAC = process.platform === 'darwin';
 const TOPBAR_H = 52;
-const PAGES = ['home', 'ai', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
+const PAGES = ['home', 'ai', 'projects', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
 
 let win = null, ui = null, tray = null;
 let current = 'home';
@@ -120,7 +120,7 @@ function attachShortcuts(wc) {
     const ctrl = input.control || input.meta;
     if (input.key === 'F1' && isSetUp()) { show('guide'); send('open-guide'); e.preventDefault(); return; }
     if (ctrl && /^[1-6]$/.test(input.key) && isSetUp()) {
-      const list = ['home', 'ai', 'chat', 'prompts', 'subs', 'guide'];
+      const list = ['home', 'ai', 'projects', 'chat', 'prompts', 'guide'];
       show(list[Number(input.key) - 1]); e.preventDefault();
     } else if (ctrl && !input.shift && input.key.toLowerCase() === 'n' && isSetUp()) {
       show('ai'); send('ai-new'); e.preventDefault();
@@ -274,6 +274,52 @@ ipcMain.handle('ai-share', async (_e, { convId, to, note }) => {
   return true;
 });
 
+// ---------- IPC: спільні проєкти ----------
+// що бачить нейромережа в розмові ділянки: мета проєкту, своя ділянка, стисло — решта
+function projectContext(c) {
+  if (!c || !c.project) return '';
+  const p = chat.projects[c.project]; if (!p) return '';
+  const secs = Object.entries(p.sections || {}).map(([id, s]) => ({ id, ...s })).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const mine = secs.find(s => s.id === c.section);
+  const who = (e) => e === 'agent' ? 'ШІ-агент' : e || 'ще ніхто';
+  const others = secs.filter(s => s.id !== c.section).map(s => `- «${s.title}» (${who(s.owner)}, ${s.status || 'todo'}): ${String(s.text || '').replace(/\s+/g, ' ').slice(0, 700) || '(порожньо)'}`).join('\n');
+  return `Ти працюєш у спільному проєкті команди «${p.title}».\nМета проєкту: ${p.goal || '(не вказано)'}\n` +
+    (mine ? `Твоя ділянка: «${mine.title}». Поточний текст ділянки:\n${String(mine.text || '').slice(0, 30000) || '(поки порожньо)'}\n` : '') +
+    (others ? `Інші ділянки проєкту (стисло, щоб не суперечити й не повторюватись):\n${others.slice(0, 20000)}\n` : '') +
+    'Пиши саме для своєї ділянки так, щоб її можна було вставити в спільний документ.';
+}
+ipcMain.handle('proj-create', (_e, d) => chat.createProject(d));
+ipcMain.handle('proj-update', (_e, { id, patch }) => chat.updateProject(id, patch));
+ipcMain.handle('proj-delete', (_e, id) => chat.deleteProject(id));
+ipcMain.handle('proj-add-section', (_e, { id, title, owner }) => chat.addSection(id, title, owner));
+ipcMain.handle('proj-section', (_e, { id, sid, patch }) => chat.updateSection(id, sid, patch));
+ipcMain.handle('proj-del-section', (_e, { id, sid }) => chat.deleteSection(id, sid));
+ipcMain.handle('proj-editing', (_e, { id, sid, on }) => chat.setEditing(id, sid, on));
+ipcMain.handle('proj-ai', (_e, { id, sid, author, tier }) => {
+  const p = chat.projects[id] || {}; const s = (p.sections || {})[sid] || {};
+  const existing = [...ai.convs.values()].find(c => c.project === id && c.section === sid);
+  return existing || ai.create({ title: `${p.title || 'Проєкт'}: ${s.title || 'ділянка'}`, project: id, section: sid, author, tier });
+});
+// зберегти зібраний документ: Word (.doc з HTML), PDF або Markdown
+ipcMain.handle('proj-export', async (_e, { format, title, markdown, html }) => {
+  const safe = String(title || 'Документ').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Документ';
+  const ext = { word: 'doc', pdf: 'pdf', md: 'md' }[format];
+  const { canceled, filePath } = await dialog.showSaveDialog(BaseWindow.getFocusedWindow() || undefined, { defaultPath: path.join(app.getPath('documents'), `${safe}.${ext}`), filters: [{ name: { word: 'Word', pdf: 'PDF', md: 'Markdown' }[format], extensions: [ext] }] });
+  if (canceled || !filePath) return null;
+  const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${safe}</title><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.45;margin:2cm;color:#111}h1{font-size:20pt}h2{font-size:15pt;margin-top:18pt}h3,h4{font-size:12.5pt}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}pre{background:#f3f3f3;padding:8px;white-space:pre-wrap}</style></head><body>${html}</body></html>`;
+  if (format === 'md') fs.writeFileSync(filePath, markdown);
+  else if (format === 'word') fs.writeFileSync(filePath, '\ufeff' + page.replace('<html>', '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">'));
+  else {
+    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
+    const tmp = path.join(os.tmpdir(), `orbita-${Date.now()}.html`); fs.writeFileSync(tmp, page);
+    try { await w.loadFile(tmp); } finally { setTimeout(() => fs.rm(tmp, () => {}), 5000); }
+    fs.writeFileSync(filePath, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true }));
+    w.destroy();
+  }
+  shell.showItemInFolder(filePath);
+  return filePath;
+});
+
 // ---------- оновлення ----------
 ipcMain.handle('update-state', () => ({ ...updater.state, enabled: updater.enabled, version: app.getVersion() }));
 ipcMain.handle('update-check', async () => { await updater.check(true); return updater.state; });
@@ -286,7 +332,7 @@ ipcMain.handle('phone-link', () => {
   const j = Buffer.from(JSON.stringify({ e: settings.email, n: settings.name || '', i: invite })).toString('base64url');
   return `https://orbita-hub.github.io/app/#j=${j}`;
 });
-ipcMain.handle('chat-state', () => ({ status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
+ipcMain.handle('chat-state', () => ({ projects: chat.projects, status: chat.status, general: chat.general, inbox: chat.inbox, presence: chat.presence, dms: chat.dms, prompts: chat.prompts, pins: chat.pins, reads: settings.chatReads || {} }));
 ipcMain.handle('chat-react', (_e, { channel, id, emoji }) => chat.react(channel, id, emoji));
 ipcMain.handle('chat-pin', (_e, { id, on }) => chat.pin(id, on));
 ipcMain.handle('prompt-save', (_e, p) => chat.savePrompt(p));
@@ -441,7 +487,7 @@ else {
     app.setAppUserModelId('com.team.aihub');
     settings = loadSettings();
     sync = new Sync(() => settings);
-    ai = new Ai({ dir: userDir(), getSettings: () => settings, saveSettings, sync, chatBase });
+    ai = new Ai({ dir: userDir(), getSettings: () => settings, saveSettings, sync, chatBase, context: projectContext });
     ai.on('conv', (c) => send('ai-conv', c));
     ai.on('list', (l) => send('ai-list', l));
     ai.on('status', (s) => send('ai-status', s));
@@ -465,6 +511,7 @@ else {
     chat.on('dm', (other, msgs) => send('chat-dm', { other, msgs }));
     chat.on('prompts', (p) => send('chat-prompts', p));
     chat.on('pins', (p) => send('chat-pins', p));
+    chat.on('projects', (p) => send('projects', p));
     chat.on('reads', (r) => {
       const cur = settings.chatReads || {}; let changed = false; const next = { ...cur };
       for (const [ch, ts] of Object.entries(r)) if ((cur[ch] || 0) < ts) { next[ch] = ts; changed = true; }
@@ -482,6 +529,7 @@ else {
       teamCache = f.team || teamCache;
       if (f.chat) { Object.assign(chat, f.chat); chat.status = 'online'; }
       if (f.ai) { Object.assign(ai, f.ai); ai.configAt = Date.now(); }
+      if (f.live) chat.start();
     } else if (isSetUp()) {
       startServices();
       const last = readJSON(statePath(), {}).last;

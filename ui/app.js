@@ -19,6 +19,7 @@ const I = {
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 2-2.1 3.2M12 17h.01"/>'),
   team2: svg('<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19a5.5 5.5 0 0 1 11 0M10.5 19a5.5 5.5 0 0 1 11 0"/>'),
   book: svg('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h5"/>'),
+  folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M8 13h8"/>'),
   spark: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
   clip: svg('<path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>'),
 };
@@ -31,7 +32,7 @@ const S = {
 };
 S.chat.prompts = {}; S.chat.pins = {};
 const EMOJI = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
-const PAGES = ['home', 'ai', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
+const PAGES = ['home', 'ai', 'projects', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
 const isMac = () => S.settings.platform === 'darwin';
 const mod = () => isMac() ? '⌘' : 'Ctrl';
 
@@ -151,6 +152,7 @@ function renderSide() {
     <div class="team-block"><div class="logo"><svg viewBox="0 0 1024 1024" width="38" height="38" aria-hidden="true"><rect width="1024" height="1024" rx="260" fill="#222852"/><g transform="translate(512 512)"><ellipse rx="300" ry="118" fill="none" stroke="#8b6cff" stroke-width="64" transform="rotate(-32)"/><ellipse rx="300" ry="118" fill="none" stroke="#3ddc97" stroke-width="64" transform="rotate(32)"/><circle r="96" fill="#ffb547"/></g></svg></div><div><div class="team-name">Orbita</div><div class="team-sub">${isAdmin() ? 'Адміністратор' : 'Команда'}</div></div></div>
     ${nav('home', I.home, 'Головна')}
     ${nav('ai', I.spark, 'Чат із ШІ')}
+    ${nav('projects', I.folder, 'Проєкти')}
     ${nav('chat', I.chat, 'Чат команди', un ? `<span class="pill">${un}</span><span class="badge-dot"></span>` : '')}
     ${nav('prompts', I.book, 'Готові запити')}
     <div class="side-sep"></div>
@@ -176,7 +178,7 @@ function updateCard() {
 
 // ---------- верхня панель ----------
 function renderTop() {
-  const titles = { home: 'Головна', ai: 'Чат із ШІ', chat: 'Чат команди', prompts: 'Готові запити', subs: 'Витрати', team: 'Команда', settings: 'Налаштування', guide: 'Довідка' };
+  const titles = { home: 'Головна', ai: 'Чат із ШІ', projects: 'Проєкти', chat: 'Чат команди', prompts: 'Готові запити', subs: 'Витрати', team: 'Команда', settings: 'Налаштування', guide: 'Довідка' };
   $('#top').innerHTML = `<div class="top-title">${S.settings.email ? titles[S.state.current] || 'Orbita' : 'Orbita'}</div><span class="grow"></span>
     ${S.settings.email && S.state.current === 'ai' ? `<button class="tb-btn" id="b-help" title="Помічник: спитайте, як щось зробити">${I.help}Помічник</button>` : ''}`;
   if ($('#b-help')) $('#b-help').onclick = () => openAssistant(!ASK.open);
@@ -820,6 +822,7 @@ function render() {
   const c = S.state.current;
   if (c === 'home') renderHome();
   else if (c === 'ai') renderAi();
+  else if (c === 'projects') renderProjects();
   else if (c === 'chat') renderChat();
   else if (c === 'prompts') renderPrompts();
   else if (c === 'subs') renderSubs();
@@ -833,7 +836,7 @@ function soft() {
   renderSide();
   const c = S.state.current;
   if (c === 'chat' && $('#main .chat')) { renderChatList(); renderThread(); return; }
-  if (c === 'prompts' || c === 'guide' || c === 'ai') return;
+  if (c === 'prompts' || c === 'guide' || c === 'ai' || c === 'projects') return;
   if (PAGES.includes(c) && !document.activeElement?.matches('input, textarea')) render(); else renderTop();
 }
 
@@ -844,6 +847,7 @@ hub.on('state', (s) => {
   if (changed && PAGES.includes(S.state.current)) render(); else { renderSide(); renderTop(); }
 });
 hub.on('team', (t) => { S.team = t; soft(); });
+hub.on('projects', (p) => onProjects(p));
 hub.on('chat-status', (st) => { S.chat.status = st.status; S.chat.message = st.message; if (S.state.current === 'chat') renderChatList(); });
 hub.on('chat-general', (g) => { S.chat.general = g; soft(); });
 hub.on('chat-inbox', (ib) => { S.chat.inbox = ib; soft(); });
@@ -870,7 +874,7 @@ setInterval(() => { if (S.state.current !== 'chat') soft(); }, 60 * 1000);
   if (isMac()) document.body.classList.add('mac');
   applyTheme();
   try { if (localStorage.getItem('aihub-collapsed')) setCollapsed(true); } catch {}
-  try { const c = await hub.chatState(); S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
+  try { const c = await hub.chatState(); PJ.list = c.projects || {}; S.chat = { ...S.chat, ...c, dms: c.dms || {}, prompts: c.prompts || {}, pins: c.pins || {} }; } catch {}
   try { S.update = await hub.updateState(); } catch {}
   render();
   document.activeElement?.blur();

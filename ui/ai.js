@@ -197,12 +197,14 @@ function renderAiThread(force) {
   }
   const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
   if (force || !el.querySelector('.ai-titlebar')) {
-    el.innerHTML = `<div class="ai-titlebar"><h2 class="ai-title" id="ai-title" title="Двічі клацніть, щоб перейменувати">${esc(c.title)}</h2>
+    const pj = c.project && PJ.list[c.project];
+    el.innerHTML = `${pj ? `<div class="ai-pjbar"><button class="link" id="ai-topj">← До проєкту «${esc(pj.title)}»</button><span class="dim">Нейромережа бачить мету проєкту, вашу ділянку й стисло — решту.</span></div>` : ''}<div class="ai-titlebar"><h2 class="ai-title" id="ai-title" title="Двічі клацніть, щоб перейменувати">${esc(c.title)}</h2>
       <div class="row">${chatReady() ? `<button class="btn ghost small" id="ai-share">${I.share}Надіслати колезі</button>` : ''}<button class="btn ghost small" id="ai-del">Видалити</button></div></div>
       <div class="ai-items"></div>`;
     AI.sigs.clear();
     $('#ai-del').onclick = () => { if (confirm('Видалити цю розмову? Її не можна буде відновити.')) act(null, async () => { await hub.aiDelete(c.id); AI.conv = null; renderAiThread(true); }); };
     if ($('#ai-share')) $('#ai-share').onclick = (e) => shareMenu(e.currentTarget);
+    if ($('#ai-topj')) $('#ai-topj').onclick = () => { PJ.cur = c.project; PJ.sec = c.section; hub.open('projects'); };
     $('#ai-title').ondblclick = () => { const t = prompt('Нова назва розмови', c.title); if (t && t.trim()) hub.aiRename({ id: c.id, title: t.trim() }); };
   } else $('#ai-title').textContent = c.title;
   const box = el.querySelector('.ai-items');
@@ -264,7 +266,7 @@ function itemHtml(it, c) {
       <div class="af">
         ${it.status === 'streaming' ? `<button class="btn ghost small" data-stop>Зупинити</button>` : ''}
         ${done ? `<button class="btn small ${reviewed ? 'ghost' : ''}" data-review="${esc(it.id)}" title="Дві інші нейромережі перевірять цю відповідь">${reviewed ? 'Перевірити ще раз' : 'Надіслати на перевірку'}</button>
-          <button class="btn ghost small" data-copy="${esc(it.id)}">Копіювати</button>` : ''}
+          <button class="btn ghost small" data-copy="${esc(it.id)}">Копіювати</button>${c.project ? `<button class="btn ghost small" data-ins="${esc(it.id)}">Вставити в ділянку</button>` : ''}` : ''}
         ${it.status === 'error' || done ? `<button class="btn ghost small" data-retry="${esc(it.id)}">${it.status === 'error' ? 'Спробувати ще раз' : 'Інакше'}</button>` : ''}
         <span class="grow"></span>${it.cost ? `<span class="dim cost" title="Вартість цієї відповіді">${money(it.cost)}</span>` : ''}
       </div></div>`;
@@ -310,6 +312,7 @@ function bindThread(root) {
   $$('[data-review-draft]', root).forEach(b => b.onclick = () => act(b, () => hub.aiReview({ convId: c.id, draftsId: b.dataset.d, provider: b.dataset.reviewDraft })));
   $$('[data-revise]', root).forEach(b => b.onclick = () => act(b, () => hub.aiRevise({ convId: c.id, reviewsId: b.dataset.revise })));
   $$('[data-synth]', root).forEach(b => b.onclick = () => { const sel = $('[data-synth-by]', b.parentElement); act(b, () => hub.aiSynth({ convId: c.id, draftsId: b.dataset.synth, provider: sel && sel.value })); });
+  $$('[data-ins]', root).forEach(b => b.onclick = () => { const apply = insertToSection(c, item(b.dataset.ins).text); if (apply) popMenu(b, [['Замінити текст ділянки', () => apply('replace')], ['Додати в кінець ділянки', () => apply('append')]]); });
   $$('[data-retry]', root).forEach(b => b.onclick = (e) => retryMenu(e.currentTarget, b.dataset.retry));
 }
 function retryMenu(btn, itemId) {

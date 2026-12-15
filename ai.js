@@ -216,8 +216,9 @@ function transcript(items, upto) {
 }
 
 class Ai extends EventEmitter {
-  constructor({ dir, getSettings, saveSettings, sync, chatBase }) {
+  constructor({ dir, getSettings, saveSettings, sync, chatBase, context }) {
     super();
+    this.context = context || (() => '');
     this.dir = dir; this.getSettings = getSettings; this.saveSettings = saveSettings; this.sync = sync; this.chatBase = chatBase;
     this.keys = {}; this.models = {}; this.health = {}; this.daily = 5; this.configAt = null; this.configError = null;
     this.convs = new Map(); this.running = new Map(); this.pendingUsage = { usd: 0, n: 0 }; this.emitT = new Map();
@@ -290,11 +291,11 @@ class Ai extends EventEmitter {
 
   // ---------- розмови ----------
   list() {
-    return [...this.convs.values()].sort((a, b) => b.updated - a.updated).map(c => ({ id: c.id, title: c.title, updated: c.updated, author: c.author, project: c.project || null }));
+    return [...this.convs.values()].sort((a, b) => b.updated - a.updated).map(c => ({ id: c.id, title: c.title, updated: c.updated, author: c.author, project: c.project || null, section: c.section || null }));
   }
   get(id) { return this.convs.get(id) || null; }
   create(opts = {}) {
-    const c = { id: uid(), title: opts.title || 'Нова розмова', created: Date.now(), updated: Date.now(), author: opts.author || 'claude', tier: opts.tier || 'std', items: [], project: opts.project || null };
+    const c = { id: uid(), title: opts.title || 'Нова розмова', created: Date.now(), updated: Date.now(), author: opts.author || 'claude', tier: opts.tier || 'std', items: [], project: opts.project || null, section: opts.section || null };
     this.convs.set(c.id, c); this.changed(c, true); return c;
   }
   remove(id) { this.stop(id); this.convs.delete(id); this.persist(); this.emit('list', this.list()); this.remote(id, null); }
@@ -399,6 +400,8 @@ class Ai extends EventEmitter {
     }
     return target;
   }
+  ctx(c) { try { const t = this.context(c); return t ? t + '\n\n' : ''; } catch { return ''; } }
+  sys(c) { const t = this.ctx(c); return t ? `${SYSTEM_MAIN}\n\n${t}` : SYSTEM_MAIN; }
   stop(id) { const set = this.running.get(id); if (set) for (const ac of set) ac.abort(); }
   busy(id) { const s = this.running.get(id); return !!(s && s.size); }
 
@@ -418,10 +421,10 @@ class Ai extends EventEmitter {
       const it = { id: uid(), kind: 'drafts', list: ORDER.filter(p => this.keys[p]).map(p => ({ provider: p })), ts: Date.now() };
       if (it.list.length < 2) throw new Error('Для перехресного створення потрібні щонайменше дві підключені нейромережі');
       c.items.push(it); this.changed(c, true);
-      await Promise.all(it.list.map(d => this.run(c, d, { provider: d.provider, tier, system: SYSTEM_MAIN, messages })));
+      await Promise.all(it.list.map(d => this.run(c, d, { provider: d.provider, tier, system: this.sys(c), messages })));
     } else {
       const a = { id: uid(), kind: 'answer' }; c.items.push(a); this.changed(c, true);
-      await this.run(c, a, { provider: c.author, tier, system: SYSTEM_MAIN, messages });
+      await this.run(c, a, { provider: c.author, tier, system: this.sys(c), messages });
     }
     return c.id;
   }
@@ -430,7 +433,7 @@ class Ai extends EventEmitter {
     const c = this.convs.get(convId); if (!c) return;
     const a = c.items.find(i => i.id === itemId); if (!a || a.kind !== 'answer') return;
     const tier = this.checkLimit(a.tier || c.tier);
-    const sys = a.label === 'revision' ? a.system || SYSTEM_MAIN : SYSTEM_MAIN;
+    const sys = a.label === 'synthesis' ? SYSTEM_SYNTH + this.ctx(c) : this.sys(c);
     const messages = a.prompt ? [...this.history(c, a.id), { role: 'user', text: a.prompt }] : this.history(c, a.id);
     await this.run(c, a, { provider: provider || a.provider, tier, system: sys, messages: this.mergeTail(messages) });
   }
@@ -452,7 +455,7 @@ class Ai extends EventEmitter {
     c.items.splice(at, 0, it); this.changed(c, true);
     const hist = transcript(c.items, answerId || '__none__');
     const task = draftsId ? `${transcript(c.items, draftsId)}\n\n### Відповідь (${PROVIDERS[ansProvider].name})\n${ans.text}` : hist;
-    const prompt = `Нижче — розмова користувача з нейромережею ${PROVIDERS[ansProvider].name}. Перевір ОСТАННЮ відповідь.\n\n${task}`;
+    const prompt = `${this.ctx(c)}Нижче — розмова користувача з нейромережею ${PROVIDERS[ansProvider].name}. Перевір ОСТАННЮ відповідь.\n\n${task}`;
     const files = this.filesOf(c);
     await Promise.all(it.list.map(r => this.run(c, r, { provider: r.provider, tier, system: SYSTEM_REVIEW, messages: [{ role: 'user', text: prompt, files }], maxTokens: 3000 })));
   }
@@ -471,7 +474,7 @@ class Ai extends EventEmitter {
     const a = { id: uid(), kind: 'answer', label: 'revision', prompt };
     let at = c.items.findIndex(i => i.id === reviewsId) + 1;
     c.items.splice(at, 0, a); this.changed(c, true);
-    await this.run(c, a, { provider: rv.ofProvider, tier, system: SYSTEM_MAIN, messages: this.mergeTail([...hist, { role: 'user', text: prompt }]) });
+    await this.run(c, a, { provider: rv.ofProvider, tier, system: this.sys(c), messages: this.mergeTail([...hist, { role: 'user', text: prompt }]) });
   }
   // Зібрати найкраще з трьох чернеток
   async synthesize({ convId, draftsId, provider }) {
@@ -485,7 +488,7 @@ class Ai extends EventEmitter {
     let at = c.items.findIndex(i => i.id === draftsId) + 1;
     while (c.items[at] && c.items[at].kind === 'reviews') at++;
     c.items.splice(at, 0, a); this.changed(c, true);
-    await this.run(c, a, { provider: provider || c.author, tier, system: SYSTEM_SYNTH, messages: [{ role: 'user', text: prompt, files: this.filesOf(c) }] });
+    await this.run(c, a, { provider: provider || c.author, tier, system: SYSTEM_SYNTH + this.ctx(c), messages: [{ role: 'user', text: prompt, files: this.filesOf(c) }] });
   }
 
   // Разове питання без розмови (помічник програми, підсумки)
