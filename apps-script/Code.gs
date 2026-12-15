@@ -1,5 +1,5 @@
 /**
- * AI Hub — серверна частина в Google Таблиці (Apps Script).
+ * Orbita — серверна частина в Google Таблиці (Apps Script).
  * Розгортання: Розширення → Apps Script → вставити цей код → Розгорнути → Нове розгортання →
  * тип «Вебзастосунок», «Виконувати від імені: Я», «Доступ: Усі». Скопіювати URL у AI Hub.
  *
@@ -12,10 +12,13 @@ const SHEETS = {
   Status: ['email', 'service', 'connected', 'checkedAt', 'device', 'appVersion', 'plan', 'credits', 'renewal'],
   Billing: ['service', 'json', 'updatedAt'],
   Log: ['time', 'email', 'event', 'details'],
+  Usage: ['date', 'email', 'usd', 'requests'],
 };
+// Ключі нейромереж зберігаються у властивостях скрипта (не в аркушах): AI_KEY_CLAUDE, AI_KEY_GPT, AI_KEY_GEMINI.
+const AI_PROVIDERS = ['claude', 'gpt', 'gemini'];
 
 function doGet() {
-  return json_({ ok: true, app: 'AI Hub', initialized: !!props_().getProperty('ADMIN_TOKEN') });
+  return json_({ ok: true, app: 'Orbita', initialized: !!props_().getProperty('ADMIN_TOKEN') });
 }
 
 function doPost(e) {
@@ -124,13 +127,57 @@ function route_(req) {
       const size = Math.floor(String(req.data || '').length * 3 / 4);
       if (!req.data || !req.name) return { ok: false, error: 'missing_fields' };
       if (size > 15 * 1024 * 1024) return { ok: false, error: 'too_large' };
-      const folders = DriveApp.getFoldersByName('AI Hub — файли команди');
-      const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('AI Hub — файли команди');
+      const folders = DriveApp.getFoldersByName('Orbita — файли команди');
+      const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder('Orbita — файли команди');
       const blob = Utilities.newBlob(Utilities.base64Decode(req.data), req.mime || 'application/octet-stream', String(req.name).slice(0, 120));
       const file = folder.createFile(blob);
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      file.setDescription('Завантажено з AI Hub: ' + norm_(req.email));
+      file.setDescription('Завантажено з Orbita: ' + norm_(req.email));
       return { ok: true, file: { id: file.getId(), url: file.getUrl(), name: file.getName(), mime: file.getMimeType(), size: file.getSize() } };
+    }
+    case 'aiConfig': {
+      // ключі видаються лише учасникам команди; тримаються в пам’яті програми
+      const email = norm_(req.email);
+      if (!team_().find(x => x.email === email)) return { ok: false, error: 'not_in_team' };
+      const keys = {};
+      AI_PROVIDERS.forEach(k => { const v = p.getProperty('AI_KEY_' + k.toUpperCase()); if (v) keys[k] = v; });
+      const daily = Number(p.getProperty('AI_DAILY') || 5);
+      const t = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+      const row = sheet_('Usage').getDataRange().getValues().find((r, i) => i > 0 && dateStr_(r[0]) === t && r[1] === email);
+      return { ok: true, keys, daily, spentToday: row ? Number(row[2]) || 0 : 0 };
+    }
+    case 'setAiKeys': {
+      if (!isAdmin) return { ok: false, error: 'admin_only' };
+      AI_PROVIDERS.forEach(k => {
+        if (typeof req[k] !== 'string') return;
+        const v = req[k].trim();
+        if (v === '-') p.deleteProperty('AI_KEY_' + k.toUpperCase());
+        else if (v) p.setProperty('AI_KEY_' + k.toUpperCase(), v);
+      });
+      if (req.daily != null && isFinite(Number(req.daily)) && Number(req.daily) >= 0) p.setProperty('AI_DAILY', String(Number(req.daily)));
+      log_(p.getProperty('ADMIN_EMAIL'), 'setAiKeys', AI_PROVIDERS.filter(k => typeof req[k] === 'string' && req[k].trim()).join(', '));
+      return { ok: true, has: AI_PROVIDERS.filter(k => !!p.getProperty('AI_KEY_' + k.toUpperCase())), daily: Number(p.getProperty('AI_DAILY') || 5) };
+    }
+    case 'usage': {
+      const email = norm_(req.email);
+      if (!team_().find(x => x.email === email)) return { ok: false, error: 'not_in_team' };
+      const usd = Math.max(0, Math.min(1000, Number(req.usd) || 0)), n = Math.max(0, Math.min(100000, Number(req.n) || 0));
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(req.date || '') ? req.date : Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+      const sh = sheet_('Usage');
+      const rows = sh.getDataRange().getValues();
+      const idx = rows.findIndex((r, i) => i > 0 && dateStr_(r[0]) === date && r[1] === email);
+      if (idx > 0) sh.getRange(idx + 1, 3, 1, 2).setValues([[Math.round((Number(rows[idx][2]) + usd) * 1e5) / 1e5, Number(rows[idx][3]) + n]]);
+      else sh.appendRow(["'" + date, email, usd, n]);
+      return { ok: true };
+    }
+    case 'usageReport': {
+      // витрати за поточний і попередній місяць: адміністратор бачить усіх, працівник — себе
+      const email = norm_(req.email);
+      const month = Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM');
+      const rows = sheet_('Usage').getDataRange().getValues().slice(1)
+        .map(r => ({ date: dateStr_(r[0]), email: r[1], usd: Number(r[2]) || 0, n: Number(r[3]) || 0 }))
+        .filter(r => r.date.slice(0, 7) >= prevMonth_(month) && (isAdmin || r.email === email));
+      return { ok: true, month, rows, daily: Number(p.getProperty('AI_DAILY') || 5), has: AI_PROVIDERS.filter(k => !!p.getProperty('AI_KEY_' + k.toUpperCase())) };
     }
     case 'log': {
       log_(req.email, req.event || 'event', req.details || '');
@@ -144,6 +191,8 @@ function route_(req) {
 // ---------- допоміжне ----------
 function props_() { return PropertiesService.getScriptProperties(); }
 function norm_(s) { return String(s || '').trim().toLowerCase(); }
+function dateStr_(v) { return v instanceof Date ? Utilities.formatDate(v, 'UTC', 'yyyy-MM-dd') : String(v || '').replace(/^'/, ''); }
+function prevMonth_(m) { const y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)); return mo === 1 ? (y - 1) + '-12' : y + '-' + String(mo - 1).padStart(2, '0'); }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
 function sheet_(name) {

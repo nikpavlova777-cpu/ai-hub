@@ -1,7 +1,7 @@
 {
   "name": "ai-hub",
-  "version": "3.6.0",
-  "description": "Orbita — робочий простір команди в Zemith",
+  "version": "4.0.0",
+  "description": "Orbita — Claude, GPT і Gemini з перехресною перевіркою та чат команди",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -25,10 +25,9 @@
     "files": [
       "main.js",
       "preload.js",
-      "monitor.js",
+      "ai.js",
       "sync.js",
       "chat.js",
-      "google-auth.js",
       "ui/**",
       "build/icon.png",
       "build/trayTemplate*.png",

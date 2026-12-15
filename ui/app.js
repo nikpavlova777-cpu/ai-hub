@@ -19,18 +19,19 @@ const I = {
   help: svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.6 1.3c0 1.7-2.1 2-2.1 3.2M12 17h.01"/>'),
   team2: svg('<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2.5 19a5.5 5.5 0 0 1 11 0M10.5 19a5.5 5.5 0 0 1 11 0"/>'),
   book: svg('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h5"/>'),
+  spark: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
   clip: svg('<path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>'),
 };
 
 const S = {
-  settings: {}, services: [], connections: {}, scrapes: {}, team: { team: [], statuses: [], billing: {} },
+  settings: {}, team: { team: [], statuses: [], usage: null },
   state: { current: 'home' }, loading: {}, onboarding: null, version: '',
   chat: { status: 'off', general: {}, inbox: {}, presence: {}, dms: {}, reads: {} },
   target: 'general', task: null, guideSection: null, unread: 0, update: {}, reply: null, search: '', promptQuery: '', editing: null,
 };
 S.chat.prompts = {}; S.chat.pins = {};
 const EMOJI = ['👍', '❤️', '😂', '🎉', '👀', '🙏'];
-const PAGES = ['home', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
+const PAGES = ['home', 'ai', 'chat', 'prompts', 'subs', 'team', 'settings', 'guide'];
 const isMac = () => S.settings.platform === 'darwin';
 const mod = () => isMac() ? '⌘' : 'Ctrl';
 
@@ -41,16 +42,15 @@ function qrSvg(text, px = 220, ecc = 'M') {
     return `<svg class="qr" viewBox="-3 -3 ${n + 6} ${n + 6}" width="${px}" height="${px}" shape-rendering="crispEdges"><rect x="-3" y="-3" width="${n + 6}" height="${n + 6}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
   } catch { return ''; }
 }
-const ZEMITH_MOBILE = 'https://www.zemith.com/mobile';
 function phoneBox() {
   return `<div class="box stack phone-box" id="phone">
     <h2 style="margin:0">Orbita на телефоні</h2>
-    <div class="muted">Той самий чат команди, готові запити й тариф — на телефоні. ШІ на телефоні працює в застосунку Zemith.</div>
+    <div class="muted">Чат команди, готові запити й витрати — на телефоні. Прочитане спільне з комп’ютером.</div>
     <div class="qr-row">
-      <div class="qr-step"><span class="n">1</span><b>Встановіть Zemith і увійдіть</b><span class="muted">Наведіть камеру телефона на код, встановіть Zemith і <b>увійдіть тією самою поштою</b>: ${esc(S.settings.email)}. Тоді на телефоні будуть ваш тариф і всі ваші чати з ШІ.</span>${qrSvg(ZEMITH_MOBILE, 168)}</div>
-      <div class="qr-step"><span class="n">2</span><b>Підключіть Orbita</b><span class="muted">Наведіть камеру на цей код — Orbita на телефоні відкриється й підключиться сама. Потім додайте її на екран телефона.</span><div id="phone-qr" class="qr-wrap"><div class="dim">Готую код…</div></div></div>
+      <div class="qr-step"><span class="n">1</span><b>Наведіть камеру телефона на код</b><span class="muted">Orbita на телефоні відкриється й підключиться сама — під вашою поштою ${esc(S.settings.email)}.</span><div id="phone-qr" class="qr-wrap"><div class="dim">Готую код…</div></div></div>
+      <div class="qr-step"><span class="n">2</span><b>Додайте на екран телефона</b><span class="muted"><b>iPhone:</b> у Safari «Поділитися» → «На екран Домівка».<br><b>Android:</b> встановіть застосунок Orbita з сайту або в меню браузера «Встановити застосунок».</span></div>
     </div>
-    <div class="dim" style="font-size:12.5px">Код підключає саме вас до команди — не показуйте його стороннім. Інструкції для Android та iPhone: <button class="link" id="ph-site">orbita-hub.github.io</button></div>
+    <div class="dim" style="font-size:12.5px">Код підключає саме вас до команди — не показуйте його стороннім. Інструкції: <button class="link" id="ph-site">orbita-hub.github.io</button></div>
   </div>`;
 }
 async function fillPhoneQr() {
@@ -78,8 +78,6 @@ function dayLabel(ts) {
 function fmtDate(d) { if (!d) return '—'; try { return new Date(d + 'T12:00:00').toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' }); } catch { return d; } }
 const isAdmin = () => S.settings.role === 'admin';
 const me = () => (S.settings.email || '').toLowerCase();
-const svcById = (id) => S.services.find(s => s.id === id);
-const zemith = () => S.services[0];
 async function act(btn, fn) {
   const t = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.innerHTML = 'Зачекайте…'; }
   try { return await fn(); } catch (e) { toast(e.message, true); } finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = t; } }
@@ -102,48 +100,15 @@ function avatar(email, size = '', showOnline = true) {
 }
 
 // ---------- дані ----------
-function billingFor(id) {
-  const local = S.scrapes[`${id}:billing`];
-  if (local && local.data) return { ...local };
-  const remote = S.team.billing && S.team.billing[id];
-  if (remote && remote.billing) return { data: remote.billing, health: remote.billingHealth, checkedAt: remote.checkedAt, remote: true };
-  return local || null;
-}
-function membersFor(id) {
-  const local = S.scrapes[`${id}:members`];
-  if (local && local.data && local.data.members) return local.data.members;
-  const remote = S.team.billing && S.team.billing[id];
-  return remote && remote.members || null;
-}
 const DOWNLOAD_URL = 'https://orbita-hub.github.io/';
-const PLAN_LABEL = { professional: 'Professional', plus: 'Plus', go: 'Go', lite: 'Lite', free: 'Free', tester: 'Tester' };
-function planOf(email) {
-  if (email.toLowerCase() === me()) return S.plan && S.plan.plan ? S.plan : null;
-  const st = (S.team.statuses || []).find(x => x.email === email.toLowerCase() && x.service === 'zemith');
-  return st && st.plan ? { plan: st.plan, credits: st.credits, renewal: st.renewal } : null;
+function lastSeen(email) {
+  const st = (S.team.statuses || []).filter(x => x.email === email.toLowerCase()).sort((a, b) => String(b.checkedAt).localeCompare(String(a.checkedAt)))[0];
+  return st ? st.checkedAt : null;
 }
-function fmtCredits(n) { if (n == null || n === '') return ''; n = Number(n); return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.0', '').replace('.', ',') + ' млн' : n >= 1e3 ? Math.round(n / 1e3) + ' тис.' : String(n); }
-function planBadge(email) {
-  const p = planOf(email); if (!p) return '';
-  const free = p.plan === 'free';
-  return `<span class="chip ${free ? 'amber' : 'violet'}">${esc(PLAN_LABEL[p.plan] || p.plan)}${free ? ', без підписки' : ''}</span>`;
-}
-function planLine(email) {
-  const p = planOf(email); if (!p) return '';
-  const parts = [];
-  if (p.credits != null && p.credits !== '') parts.push('кредитів: ' + fmtCredits(p.credits));
-  if (p.renewal) parts.push('оновлення ' + fmtDate(p.renewal));
-  return parts.length ? `<div class="dim" style="font-size:12.5px;margin-top:4px">${esc(parts.join(', '))}</div>` : '';
-}
-function seatOf(email, id) {
-  const list = membersFor(id); if (!list) return null;
-  return list.find(x => (x.email || '').toLowerCase() === email.toLowerCase()) || { missing: true };
-}
-function connOf(email, id) {
-  if (email.toLowerCase() === me()) return S.connections[id] ? { ...S.connections[id] } : null;
-  const st = (S.team.statuses || []).find(x => x.email === email.toLowerCase() && x.service === id);
-  if (!st) return null;
-  return { ...st, stale: Date.now() - new Date(st.checkedAt) > 25 * 60 * 1000 };
+function usageRows() { return (S.team.usage && S.team.usage.rows) || []; }
+function monthOf(email, month) {
+  month = month || (S.team.usage && S.team.usage.month) || new Date().toISOString().slice(0, 7);
+  return usageRows().filter(r => (!email || r.email === email.toLowerCase()) && r.date.slice(0, 7) === month).reduce((a, r) => ({ usd: a.usd + r.usd, n: a.n + r.n }), { usd: 0, n: 0 });
 }
 function people() {
   const set = new Set();
@@ -179,17 +144,17 @@ function setCollapsed(c) {
 function renderSide() {
   const st = S.settings;
   if (!st.email) { $('#side').innerHTML = `<div class="team-block"><div class="logo"><svg viewBox="0 0 1024 1024" width="38" height="38" aria-hidden="true"><rect width="1024" height="1024" rx="260" fill="#222852"/><g transform="translate(512 512)"><ellipse rx="300" ry="118" fill="none" stroke="#8b6cff" stroke-width="64" transform="rotate(-32)"/><ellipse rx="300" ry="118" fill="none" stroke="#3ddc97" stroke-width="64" transform="rotate(32)"/><circle r="96" fill="#ffb547"/></g></svg></div><div><div class="team-name">Orbita</div></div></div>`; return; }
-  const c = S.state.current, z = zemith();
+  const c = S.state.current;
   const un = unreadTotal();
   const nav = (id, icon, label, extra = '') => `<button class="nav ${c === id ? 'active' : ''}" data-id="${id}" title="${esc(label)}">${icon}<span class="lbl">${esc(label)}</span>${extra}</button>`;
   $('#side').innerHTML = `
     <div class="team-block"><div class="logo"><svg viewBox="0 0 1024 1024" width="38" height="38" aria-hidden="true"><rect width="1024" height="1024" rx="260" fill="#222852"/><g transform="translate(512 512)"><ellipse rx="300" ry="118" fill="none" stroke="#8b6cff" stroke-width="64" transform="rotate(-32)"/><ellipse rx="300" ry="118" fill="none" stroke="#3ddc97" stroke-width="64" transform="rotate(32)"/><circle r="96" fill="#ffb547"/></g></svg></div><div><div class="team-name">Orbita</div><div class="team-sub">${isAdmin() ? 'Адміністратор' : 'Команда'}</div></div></div>
     ${nav('home', I.home, 'Головна')}
-    ${z ? nav(z.id, `<span class="ze">Ze</span>`, 'Чат із ШІ', `<span class="st ${S.connections[z.id]?.connected ? 'on' : ''}" title="${S.connections[z.id]?.connected ? 'Ви увійшли в Zemith' : 'Ще не увійшли в Zemith'}"></span>`) : ''}
+    ${nav('ai', I.spark, 'Чат із ШІ')}
     ${nav('chat', I.chat, 'Чат команди', un ? `<span class="pill">${un}</span><span class="badge-dot"></span>` : '')}
     ${nav('prompts', I.book, 'Готові запити')}
     <div class="side-sep"></div>
-    ${nav('subs', I.subs, 'Мій тариф')}
+    ${nav('subs', I.subs, 'Витрати')}
     ${isAdmin() ? nav('team', I.team, 'Команда') : ''}
     ${nav('guide', I.help, 'Довідка')}
     ${nav('settings', I.gear, 'Налаштування')}
@@ -211,35 +176,10 @@ function updateCard() {
 
 // ---------- верхня панель ----------
 function renderTop() {
-  const s = svcById(S.state.current);
-  if (!s) {
-    const titles = { home: 'Головна', chat: 'Чат команди', prompts: 'Готові запити', subs: 'Мій тариф', team: 'Команда', settings: 'Налаштування', guide: 'Довідка' };
-    $('#top').innerHTML = `<div class="top-title">${S.settings.email ? titles[S.state.current] || 'Orbita' : 'Orbita'}</div>`;
-    return;
-  }
-  let host = ''; try { const u = new URL(S.state.url); host = u.host + (u.pathname.length > 1 ? u.pathname : ''); } catch {}
-  $('#top').innerHTML = `
-    <button class="tb" id="b-back" ${S.state.canBack ? '' : 'disabled'} title="Назад">${I.back}</button>
-    <button class="tb" id="b-fwd" ${S.state.canForward ? '' : 'disabled'} title="Вперед">${I.fwd}</button>
-    <button class="tb" id="b-reload" title="Оновити">${I.reload}</button>
-    <span class="host">${esc(host)}</span>
-    <span class="grow"></span>
-    ${!zConn() ? '' : S.pendingShare ? `<button class="tb-btn primary" id="b-sendlink" title="Колега отримає посилання на цей чат у «Чат команди»">${I.share}Надіслати посилання колезі</button>`
-      : `<button class="tb-btn primary" id="b-collab" title="Запросити колегу в цей чат із ШІ">${I.team2}Працювати разом</button>`}
-    <button class="tb-btn" id="b-help" title="Помічник: спитайте, як щось зробити">${I.help}Помічник</button>
-    <button class="tb" id="b-ext" title="Відкрити в браузері">${I.ext}</button>`;
-  $('#b-back').onclick = () => hub.nav('back');
-  $('#b-fwd').onclick = () => hub.nav('forward');
-  $('#b-reload').onclick = () => hub.nav('reload');
-  $('#b-ext').onclick = () => hub.nav('external');
-  if ($('#b-collab')) $('#b-collab').onclick = (e) => act(e.currentTarget, startCollab);
-  if ($('#b-sendlink')) $('#b-sendlink').onclick = () => openShareDialog();
-  $('#b-help').onclick = () => openAssistant(!ASK.open);
-}
-function openShareDialog() {
-  // поверх сторінки Zemith меню не показати, тому обираємо розмову на сторінці чату
-  S.pendingShare = true;
-  hub.open('chat');
+  const titles = { home: 'Головна', ai: 'Чат із ШІ', chat: 'Чат команди', prompts: 'Готові запити', subs: 'Витрати', team: 'Команда', settings: 'Налаштування', guide: 'Довідка' };
+  $('#top').innerHTML = `<div class="top-title">${S.settings.email ? titles[S.state.current] || 'Orbita' : 'Orbita'}</div><span class="grow"></span>
+    ${S.settings.email && S.state.current === 'ai' ? `<button class="tb-btn" id="b-help" title="Помічник: спитайте, як щось зробити">${I.help}Помічник</button>` : ''}`;
+  if ($('#b-help')) $('#b-help').onclick = () => openAssistant(!ASK.open);
 }
 
 // ---------- онбординг ----------
@@ -249,7 +189,7 @@ function renderOnboarding() {
     $('#main').innerHTML = `
       <div class="onb"><div class="onb-card">
         <h1>Вітаємо в Orbita</h1>
-        <p class="lead">Одне вікно для роботи з ШІ (ChatGPT, Claude, Gemini) і з командою. Налаштування займе пару хвилин.</p>
+        <p class="lead">Claude, GPT і Gemini, які перевіряють роботу одне одного, і чат команди — в одному вікні. Налаштування займе пару хвилин.</p>
         <div class="choice">
           <div class="box" data-mode="member">${I.chat}<div class="t">Я працівник</div><div class="muted">Адміністратор надіслав мені код запрошення.</div></div>
           <div class="box" data-mode="admin">${I.team}<div class="t">Я адміністратор</div><div class="muted">Створюю команду й додаю колег. Обирає одна людина в команді.</div></div>
@@ -286,10 +226,11 @@ function renderHome() {
   const h = new Date().getHours();
   const hi = h < 6 ? 'Доброї ночі' : h < 12 ? 'Доброго ранку' : h < 18 ? 'Добрий день' : 'Добрий вечір';
   const date = new Date().toLocaleDateString('uk-UA', { weekday: 'long', day: 'numeric', month: 'long' });
-  const z = zemith(), zc = S.connections[z.id];
   const ppl = people();
   const onlineN = ppl.filter(online).length;
-  // стрічка останніх повідомлень
+  const ok = okProviders();
+  const st = AI.status || {};
+  const recent = AI.list.filter(c => !c.project).slice(0, 4);
   const feed = [
     ...msgsOf(S.chat.general).slice(-6).map(m => ({ ...m, ch: 'general', where: 'Загальний' })),
     ...Object.entries(S.chat.inbox).map(([e, v]) => ({ from: v.from === me() ? me() : e, name: nameOf(v.from === me() ? me() : e), text: v.preview, ts: v.last, ch: 'dm:' + e, where: 'Особисто: ' + nameOf(e) })),
@@ -299,10 +240,10 @@ function renderHome() {
       <section class="hero">
         <div class="date">${esc(date[0].toUpperCase() + date.slice(1))}</div>
         <h1>${hi}, ${esc((S.settings.name || '').split(' ')[0] || 'колего')}</h1>
-        <p class="lead">${zc && zc.connected ? 'Ви увійшли в Zemith — ChatGPT, Claude, Gemini та інші ШІ під рукою.' : 'Почніть із входу в Zemith: там живуть ChatGPT, Claude, Gemini та інші ШІ.'}
-          ${chatReady() ? (onlineN ? ` Зараз онлайн: ${onlineN} з команди.` : '') : ''}</p>
+        <p class="lead">${ok.length ? `Готові до роботи: ${ok.map(p => PROV[p].name).join(', ')}. Дайте завдання одній нейромережі — інші перевірять.` : isAdmin() ? 'Почніть із ключів нейромереж: без них Claude, GPT і Gemini не відповідатимуть.' : 'Адміністратор ще підключає нейромережі. Чат команди вже працює.'}
+          ${chatReady() && onlineN ? ` Зараз онлайн: ${onlineN} з команди.` : ''}</p>
         <div class="actions">
-          <button class="btn" id="h-zemith">${zc && zc.connected ? 'Чат із ШІ' : 'Увійти в Zemith'}</button>
+          ${!ok.length && isAdmin() ? `<button class="btn" id="h-keys">Додати ключі нейромереж</button>` : `<button class="btn" id="h-ai">${I.spark}Нове завдання для ШІ</button>`}
           <button class="btn ghost" id="h-chat">${I.chat}Написати команді</button>
           <button class="btn ghost" id="h-guide">${I.help}Як усе працює</button>
         </div>
@@ -317,16 +258,18 @@ function renderHome() {
                 <div class="sub">${online(e) ? 'онлайн' : (S.chat.presence[e] && S.chat.presence[e].at ? 'був(ла) ' + ago(S.chat.presence[e].at) : 'ще не заходив(ла)')}</div></div></div>`).join('')}</div>`
             : `<div class="empty">Тут з’являться колеги, щойно вони підключаться.</div>`}
         </div>
+        <div class="box stack">
+          <h2 style="margin:0">Мої витрати</h2>
+          ${st.loaded ? `<div><div class="stat-big">${esc(money(st.spent))}</div><div class="muted" style="margin-top:6px">сьогодні${st.daily ? `, ліміт $${st.daily} на день` : ''}</div></div>
+            ${st.daily ? `<div class="bar"><i style="width:${Math.min(100, st.spent / st.daily * 100)}%;background:${st.spent >= st.daily ? 'var(--coral)' : 'var(--mint)'}"></i></div>` : ''}`
+            : `<div class="muted">З’являться після підключення нейромереж.</div>`}
+          <div><button class="btn ghost small" id="h-subs">Докладніше</button></div>
+        </div>
         ${phoneDone() ? '' : `<div class="box stack phone-nudge">
-          <h2 style="margin:0">Zemith і Orbita на телефоні</h2>
-          <div class="muted">Встановіть на телефон <b>Zemith</b> і увійдіть <b>тією самою робочою поштою</b>. Потім підключіть Orbita — чат команди й запити будуть ті самі, що тут.</div>
+          <h2 style="margin:0">Orbita на телефоні</h2>
+          <div class="muted">Чат команди й готові запити — на телефоні. Наведіть камеру на QR-код у налаштуваннях.</div>
           <div class="row" style="flex-wrap:wrap"><button class="btn small" id="h-phone">Підключити телефон</button><button class="btn ghost small" id="h-phone-ok">Уже зроблено</button></div>
         </div>`}
-        <div class="box stack">
-          <h2 style="margin:0">Працювати разом з ШІ</h2>
-          <div class="muted">Запросіть колегу у свій чат із ШІ: він побачить усю розмову й файли і зможе продовжити.</div>
-          <div class="row" style="flex-wrap:wrap"><button class="btn ghost small" data-go="guide:collab">Як це працює</button></div>
-        </div>
       </aside>
 
       <div class="box task-box">
@@ -336,41 +279,34 @@ function renderHome() {
 
       <div class="below">
         <div class="box">
+          <h2>Останні розмови з ШІ</h2>
+          ${recent.length ? `<div class="feed">${recent.map(c => `
+            <div class="feed-item" data-conv="${esc(c.id)}"><span class="pdot big" style="background:${(PROV[c.author] || PROV.claude).color}"></span><div style="min-width:0">
+              <div class="hd"><b>${esc(c.title)}</b><span>${esc(dayLabel(c.updated))}, ${esc(hm(c.updated))}</span></div></div></div>`).join('')}</div>`
+            : `<div class="empty">Тут з’являться ваші розмови з ШІ.</div>`}
+        </div>
+        <div class="box">
           <h2>Останнє в чаті команди</h2>
           ${feed.length ? `<div class="feed">${feed.map(m => `
             <div class="feed-item" data-goto="${esc(m.ch)}">${avatar(m.from, 's', false)}<div style="min-width:0">
               <div class="hd"><b>${esc(nameOf(m.from))}</b><span>${esc(m.where)}, ${esc(hm(m.ts))}</span></div>
-              <div class="txt">${esc(m.text || (m.link && 'Посилання на спільний чат із ШІ') || (m.file && 'Файл') || '')}</div></div></div>`).join('')}</div>`
+              <div class="txt">${esc(m.text || (m.file && 'Файл') || '')}</div></div></div>`).join('')}</div>`
             : `<div class="empty">Поки тихо. Напишіть першим — питання чи ідею.</div>`}
-        </div>
-        <div class="box stack">
-          <h2 style="margin:0">Мій тариф</h2>
-          <div class="row">${zc && zc.connected ? '<span class="chip mint"><span class="dot ok"></span>Ви в Zemith</span>' : '<span class="chip"><span class="dot"></span>Ще не увійшли в Zemith</span>'}
-            ${planBadge(me())}</div>
-          ${S.plan && S.plan.credits != null ? `<div><div class="stat-big">${esc(fmtCredits(S.plan.credits))}</div><div class="muted" style="margin-top:6px">кредитів залишилось${S.plan.renewal ? `, оновляться ${esc(fmtDate(S.plan.renewal))}` : ''}</div></div>`
-            : `<div class="muted">${zc && zc.connected ? 'Orbita зчитує ваш тариф із Zemith — це займе до хвилини.' : 'Після входу в Zemith тут з’явиться ваш тариф і залишок кредитів.'}</div>`}
-          <div class="row"><button class="btn ghost small" id="h-subs">Докладніше</button>${zc && zc.connected ? `<button class="btn ghost small" id="h-out">Вийти з Zemith</button>` : ''}</div>
         </div>
       </div>
     </div>`;
-  $('#h-zemith').onclick = () => hub.open(z.id);
+  if ($('#h-ai')) $('#h-ai').onclick = () => newConv();
+  if ($('#h-keys')) $('#h-keys').onclick = () => { S.goKeys = true; hub.open('settings'); };
   $('#h-chat').onclick = () => { S.target = 'general'; hub.open('chat'); };
   $('#h-subs').onclick = () => hub.open('subs');
   $('#h-guide').onclick = () => openGuide('start');
   if ($('#h-phone')) $('#h-phone').onclick = () => { S.goPhone = true; hub.open('settings'); };
   if ($('#h-phone-ok')) $('#h-phone-ok').onclick = () => { try { localStorage.setItem('orbita-phone-done', '1'); } catch {} renderHome(); };
   renderTaskPicker($('#h-tasks'));
-  bindActions($('#main .side-col'));
-  if ($('#h-out')) $('#h-out').onclick = () => { if (confirm('Вийти з Zemith на цьому комп’ютері?')) { hub.signOutService(z.id); toast('Ви вийшли з Zemith'); } };
   if ($('#h-setup')) $('#h-setup').onclick = () => hub.open('settings');
   $$('[data-dm]').forEach(p => p.onclick = () => { S.target = 'dm:' + p.dataset.dm; hub.open('chat'); });
   $$('[data-goto]').forEach(p => p.onclick = () => { S.target = p.dataset.goto; hub.open('chat'); });
-}
-function seatBadge(seat, svc) {
-  if (!seat) return '';
-  if (seat.missing) return '<span class="chip coral">Немає місця</span>';
-  const label = (svc.tiers && svc.tiers[seat.seat]) || seat.seat || 'Учасник';
-  return `<span class="chip violet">${esc(label)}${seat.status === 'invited' ? ', запрошено' : ''}</span>`;
+  $$('[data-conv]').forEach(p => p.onclick = () => openConv(p.dataset.conv));
 }
 
 // ---------- чат ----------
@@ -399,7 +335,7 @@ function renderChat() {
             <input type="file" id="c-file" hidden>
             <button class="btn ghost" id="c-attach" title="Надіслати файл або скриншот">${I.clip}</button>
             <textarea id="c-input" rows="1" placeholder="Напишіть повідомлення. @ — згадати колегу"></textarea>
-            <button class="btn ghost" id="c-share" title="Надіслати посилання на відкритий зараз чат із ШІ">${I.share}</button>
+            <button class="btn ghost" id="c-share" title="Надіслати сюди відповідь із вашої розмови з ШІ">${I.spark}</button>
             <button class="btn" id="c-send" title="Надіслати (Enter)">${I.send}</button>
           </div>
         </div>
@@ -428,9 +364,11 @@ function renderChat() {
     $('#c-send').onclick = sendMsg;
     $('#c-attach').onclick = () => $('#c-file').click();
     $('#c-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadAndSend(f); };
-    $('#c-share').onclick = () => act($('#c-share'), async () => {
-      await hub.shareZemith({ to: S.target === 'general' ? null : S.target.slice(3) }); toast('Посилання на чат із ШІ надіслано');
-    });
+    $('#c-share').onclick = (e) => {
+      const list = AI.list.filter(c => !c.project).slice(0, 12);
+      if (!list.length) return toast('У вас ще немає розмов із ШІ', true);
+      popMenu(e.currentTarget, list.map(c => [c.title, () => hub.aiShare({ convId: c.id, to: toWho() }).then(() => toast('Надіслано'))]));
+    };
   }
   if (S.target.startsWith('dm:')) hub.chatOpenDm(S.target.slice(3)).then(m => { S.chat.dms[S.target.slice(3)] = m; renderThread(); });
   renderChatList(); renderThread(); renderPending(); renderReply();
@@ -489,18 +427,7 @@ function renderReply() {
   el.innerHTML = r ? `<div class="bar-strip"><span>Відповідь</span><div class="t"><b>${esc(r.name)}</b>: ${esc(r.text)}</div><button class="btn ghost small" id="r-x">Скасувати</button></div>` : '';
   if (r) $('#r-x').onclick = () => { S.reply = null; renderReply(); };
 }
-function renderPending() {
-  const el = $('#c-pending'); if (!el) return;
-  if (!S.pendingShare) { el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="zcard" style="margin:0 22px 4px"><span class="ze" style="width:26px;height:26px;border-radius:8px;background:var(--violet);display:grid;place-items:center;font:700 10px/1 var(--display);color:#fff">Ze</span>
-    <div class="t"><b>Надіслати колезі посилання на чат із ШІ</b><span>Оберіть колегу зліва (або «Загальний») і натисніть «Надіслати сюди». Колега має бути запрошений у цей чат у Zemith.</span></div>
-    <button class="btn small" id="p-send">Надіслати сюди</button><button class="btn ghost small" id="p-cancel">Скасувати</button></div>`;
-  $('#p-send').onclick = (e) => act(e.currentTarget, async () => {
-    await hub.shareZemith({ to: toWho(), note: $('#c-input').value.trim() });
-    $('#c-input').value = ''; S.pendingShare = false; renderPending(); toast('Посилання надіслано');
-  });
-  $('#p-cancel').onclick = () => { S.pendingShare = false; renderPending(); renderTop(); };
-}
+function renderPending() { const el = $('#c-pending'); if (el) el.innerHTML = ''; }
 function renderChatList() {
   const el = $('#c-list'); if (!el) return;
   const ug = unreadGeneral();
@@ -562,8 +489,8 @@ function renderThread() {
         ${m.replyTo ? `<div class="quote" data-jump="${esc(m.replyTo.id)}"><b>${esc(m.replyTo.name)}</b>: ${esc(m.replyTo.text)}</div>` : ''}
         ${m.text ? `<div class="tx">${richText(m.text, q)}</div>` : ''}
         ${m.file ? fileBlock(m.file) : ''}
-        ${m.link && m.link.url ? `<div class="zcard"><span class="ze" style="width:26px;height:26px;border-radius:8px;background:var(--violet);display:grid;place-items:center;font:700 10px/1 var(--display);color:#fff">Ze</span>
-          <div class="t"><b>${esc(m.link.title || 'Чат із ШІ')}</b><span>${m.from === me() ? 'Спільний чат із ШІ' : 'Спільний чат із ШІ. Не відкривається? Попросіть автора запросити вас'}</span></div>
+        ${m.link && m.link.url ? `<div class="zcard">${I.ext}
+          <div class="t"><b>${esc(m.link.title || 'Посилання')}</b><span>Відкриється в браузері</span></div>
           <button class="btn small" data-z="${esc(m.link.url)}">Відкрити</button></div>` : ''}
         ${reacts.length ? `<div class="reacts">${reacts.map(([em, w]) => `<button class="react ${w.includes(myKey) ? 'mine' : ''}" data-react="${esc(em)}" title="${esc(w.map(k => nameOf(k.replace(/_at_/g, '@').replace(/,/g, '.'))).join(', '))}">${em} ${w.length}</button>`).join('')}</div>` : ''}
         <div class="tm">${esc(hm(m.ts))}</div></div></div>`;
@@ -573,7 +500,7 @@ function renderThread() {
     : `<div class="empty" style="margin:auto;max-width:420px">${isG ? 'Тут спілкується вся команда. Напишіть питання або привітайтеся.' : `Напишіть ${esc(nameOf(other))} перше повідомлення.`}</div>`);
   if (atBottom || !box.dataset.t || box.dataset.t !== S.target) box.scrollTop = box.scrollHeight;
   box.dataset.t = S.target;
-  $$('[data-z]', box).forEach(b => b.onclick = () => hub.openZemithLink(b.dataset.z));
+  $$('[data-z]', box).forEach(b => b.onclick = () => hub.openLink(b.dataset.z));
   $$('a[data-href]', box).forEach(a => a.onclick = (e) => { e.preventDefault(); hub.openLink(a.dataset.href); });
   $$('[data-open]', box).forEach(a => a.onclick = (e) => { e.preventDefault(); hub.openLink(a.dataset.open); });
   $$('[data-jump]', box).forEach(a => a.onclick = () => jumpTo(a.dataset.jump));
@@ -637,7 +564,7 @@ function renderPrompts() {
           ${p.tags ? `<div class="tags">${p.tags.split(',').map(t => t.trim()).filter(Boolean).map(t => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}
           <div class="meta">${esc(p.name || nameOf(p.author))}${p.uses ? `, використано ${p.uses} раз` : ''}</div>
           <div class="row">
-            <button class="btn small" data-use="${esc(p.id)}">Вставити в чат із ШІ</button>
+            <button class="btn small" data-use="${esc(p.id)}">Використати</button>
             <button class="btn ghost small" data-copy="${esc(p.id)}">Копіювати</button>
             ${p.author === me() || isAdmin() ? `<button class="btn ghost small" data-edit="${esc(p.id)}">Змінити</button><button class="btn danger small" data-del="${esc(p.id)}">Видалити</button>` : ''}
           </div>
@@ -656,83 +583,93 @@ function renderPrompts() {
   }
   const byId = (id) => ({ id, ...S.chat.prompts[id] });
   $$('[data-use]').forEach(b => b.onclick = () => act(b, async () => {
-    const ok = await hub.promptUse({ id: b.dataset.use, text: byId(b.dataset.use).text });
-    toast(ok ? 'Запит вставлено в чат із ШІ. Замініть [дужки] і натисніть Enter' : 'Запит скопійовано. Вставте його в чат із ШІ: Ctrl+V');
+    await hub.promptUse({ id: b.dataset.use, text: byId(b.dataset.use).text });
+    toast('Запит у полі чату з ШІ. Замініть [дужки] і натисніть Enter');
   }));
   $$('[data-copy]').forEach(b => b.onclick = () => { navigator.clipboard.writeText(byId(b.dataset.copy).text); toast('Скопійовано'); });
   $$('[data-edit]').forEach(b => b.onclick = () => { S.editing = byId(b.dataset.edit); renderPrompts(); });
   $$('[data-del]').forEach(b => b.onclick = () => { if (confirm('Видалити цей запит для всієї команди?')) act(b, async () => { await hub.promptDelete(b.dataset.del); toast('Запит видалено'); }); });
 }
 
-// ---------- підписка ----------
-function daysLeft(d) { return Math.ceil((new Date(d + 'T23:59:59') - Date.now()) / 864e5); }
+// ---------- витрати ----------
+// приблизна вартість: звичайна відповідь ≈ 4 тис. токенів запиту + 1 тис. відповіді; перевірка ≈ 35 тис. разом
+function priceOf(tier, p, inT, outT) { const pr = AI.status && AI.status.tiers[tier] && AI.status.tiers[tier].price[p]; return pr ? (inT * pr[0] + outT * pr[1]) / 1e6 : null; }
 function renderSubs() {
-  const p = S.plan || {}, conn = zConn(), admin = isAdmin();
-  const name = p.plan ? (PLAN_LABEL[p.plan] || p.plan) : '';
-  const left = p.renewal ? Math.max(0, daysLeft(p.renewal)) : null;
+  const st = AI.status || {}, admin = isAdmin();
+  const mine = monthOf(me());
   const adminP = ((S.team.team || []).find(m => m.role === 'admin') || {}).email;
+  const tiers = ['econ', 'std', 'max'];
+  const avg = (t, a, b) => { const v = PORDER.map(p => priceOf(t, p, a, b)).filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : null; };
   $('#main').innerHTML = `
     <div class="page">
-      <h1>Мій тариф</h1>
-      <p class="lead">${admin ? 'Ви видаєте тарифи команді в Zemith. Тут — ваш власний тариф і як керувати тарифами колег.' : 'Тариф Zemith вам видає адміністратор. Платити нічого не потрібно — лише стежте, щоб вистачало кредитів.'}</p>
+      <h1>Витрати</h1>
+      <p class="lead">Нейромережі оплачуються за фактом: кожна відповідь коштує частки цента. ${admin ? 'Рахунки — на компанію, ви бачите витрати всієї команди.' : 'Платить компанія, вам нічого платити не треба — лише тримайтеся денного ліміту.'}</p>
       <div class="grid2">
         <div class="box stack">
-          <div class="row"><div class="big-tile" style="background:var(--violet)">Ze</div><div><h2 style="margin:0">${name ? esc(name) : 'Тариф ще невідомий'}</h2>
-            <div class="muted">${name === 'Free' ? 'Безкоштовний доступ з обмеженнями' : name ? 'Тариф Zemith' : conn ? 'Зчитую з Zemith…' : 'Увійдіть у Zemith, щоб побачити тариф'}</div></div></div>
-          ${p.credits != null ? `<div><div class="stat-big">${esc(fmtCredits(p.credits))}</div><div class="muted" style="margin-top:6px">кредитів залишилось</div></div>` : ''}
-          ${p.renewal ? `<div class="kv"><span>Кредити оновляться</span><span>${esc(fmtDate(p.renewal))}${left != null ? `, через ${left} дн.` : ''}</span></div>` : ''}
-          ${name === 'Free' && !admin ? `<div class="health"><span class="dot warn"></span><span>Схоже, адміністратор ще не видав вам тариф. Напишіть йому.</span></div>` : ''}
-          <div class="row" style="flex-wrap:wrap">
-            ${conn ? '<button class="btn ghost" id="s-check">Оновити дані</button>' : `<button class="btn" data-go="zemith">Увійти в Zemith</button>`}
-            ${!admin && adminP && chatReady() ? '<button class="btn ghost" id="s-ask">Написати адміністратору</button>' : ''}
-          </div>
-          ${p.checkedAt ? `<div class="dim" style="font-size:12.5px">Дані з профілю Zemith, ${esc(ago(p.checkedAt))}</div>` : ''}
+          <h2 style="margin:0">Сьогодні</h2>
+          ${st.loaded ? `<div><div class="stat-big">${esc(money(st.spent))}</div><div class="muted" style="margin-top:6px">${st.daily ? `з денного ліміту $${st.daily}` : 'денного ліміту немає'}</div></div>
+            ${st.daily ? `<div class="bar"><i style="width:${Math.min(100, st.spent / st.daily * 100)}%;background:${st.spent >= st.daily ? 'var(--coral)' : 'var(--mint)'}"></i></div>
+            <div class="dim" style="font-size:13px">Коли ліміт вичерпано, до кінця дня працює рівень «Економ». Ліміт оновлюється опівночі за Гринвічем (о 02:00 за Києвом).</div>` : ''}`
+            : `<div class="muted">${esc(st.error || 'Нейромережі ще не підключено')}</div>`}
+          <div class="kv"><span>Цього місяця</span><span>${esc(money(mine.usd))}, запитів: ${mine.n}</span></div>
+          ${!admin && adminP && chatReady() ? '<div><button class="btn ghost small" id="s-ask">Написати адміністратору</button></div>' : ''}
         </div>
         <div class="box stack">
-          <h2 style="margin:0">Що таке кредити</h2>
-          <div class="muted">Як хвилини на телефоні: кожен запит до ШІ трохи їх витрачає, а раз на місяць вони оновлюються. Сильні моделі (Claude Opus, GPT Astra) і великі файли витрачають більше, швидкі (Gemini Flash, Claude Haiku) — майже нічого.</div>
-          <div class="kv"><span>Plus / Go</span><span>Щоденна робота: листи, тексти, документи, питання.</span>
-            <span>Professional</span><span>Найсильніші моделі й удвічі більше кредитів — для важких задач.</span></div>
-          <div><button class="btn ghost small" data-go="guide:models">Яку модель обрати</button></div>
+          <h2 style="margin:0">Скільки коштує</h2>
+          <table class="mtable"><thead><tr><th>Рівень</th><th>Відповідь</th><th>З перевіркою</th></tr></thead><tbody>
+            ${tiers.map(t => `<tr><td><b>${TIER_LABEL[t]}</b><div class="dim" style="font-size:12.5px">${esc(TIER_HINT[t])}</div></td><td>${esc(money(avg(t, 4000, 1000)) || '—')}</td><td>${esc(money(avg(t, 24000, 6000)) || '—')}</td></tr>`).join('')}
+          </tbody></table>
+          <div class="dim" style="font-size:12.5px">Орієнтовно, для відповіді на сторінку тексту. Великі файли й довгі розмови коштують більше: нейромережа щоразу перечитує всю розмову. Нова тема — нова розмова.</div>
         </div>
       </div>
-      ${admin ? `<div class="box stack" style="margin-top:20px">
-        <h2 style="margin:0">Тарифи команди</h2>
-        <div class="muted">Тарифи колегам видаються в спільному просторі Zemith (Workspace). Рахунок один — на вас, працівники нічого не платять.</div>
-        <ol class="steps">
-          <li><span class="n">1</span><div>Натисніть «Керувати командою в Zemith».</div></li>
-          <li><span class="n">2</span><div><b>Add member</b> → оберіть <b>Plus</b> або <b>Professional</b> → введіть пошту колеги.</div></li>
-          <li><span class="n">3</span><div>Колега прийме запрошення з пошти, і тариф з’явиться в нього тут, у «Мій тариф».</div></li>
-        </ol>
-        <div class="row" style="flex-wrap:wrap"><button class="btn" data-go="workspace">Керувати командою в Zemith</button><button class="btn ghost" data-go="pricing">Ціни Zemith</button><button class="btn ghost" data-go="team">Хто який тариф має</button></div>
-      </div>` : ''}
+      ${admin ? adminUsage() : ''}
     </div>`;
-  bindActions($('#main'));
-  if ($('#s-check')) $('#s-check').onclick = (e) => act(e.currentTarget, async () => { const r = await hub.planRefresh(); if (r) { S.plan = r; renderSubs(); toast('Дані оновлено'); } else toast('Не вдалося прочитати тариф у Zemith. Спробуйте пізніше', true); });
   if ($('#s-ask')) $('#s-ask').onclick = () => { S.target = 'dm:' + adminP; hub.open('chat'); };
+  if ($('#u-keys')) $('#u-keys').onclick = () => { S.goKeys = true; hub.open('settings'); };
+  if ($('#u-ref')) $('#u-ref').onclick = (e) => act(e.currentTarget, async () => { S.team = await hub.refreshTeam(); renderSubs(); });
 }
-function zConn() { const z = zemith(); return !!(S.connections[z.id] && S.connections[z.id].connected); }
+function adminUsage() {
+  const u = S.team.usage;
+  const month = u && u.month;
+  const list = (S.team.team || []).map(m => ({ ...m, cur: monthOf(m.email), today: usageRows().filter(r => r.email === m.email && r.date === new Date().toISOString().slice(0, 10)).reduce((a, r) => a + r.usd, 0) }))
+    .sort((a, b) => b.cur.usd - a.cur.usd);
+  const total = monthOf(null);
+  const prevM = month ? (Number(month.slice(5)) === 1 ? `${Number(month.slice(0, 4)) - 1}-12` : `${month.slice(0, 4)}-${String(Number(month.slice(5)) - 1).padStart(2, '0')}`) : null;
+  const prev = prevM ? monthOf(null, prevM) : null;
+  return `<div class="box stack" style="margin-top:20px">
+    <div class="row"><h2 style="margin:0">Команда цього місяця</h2><span class="grow"></span><button class="btn ghost small" id="u-ref">Оновити</button><button class="btn ghost small" id="u-keys">Ключі й ліміт</button></div>
+    ${!S.settings.synced ? '<div class="muted">Підключіть Google Таблицю в налаштуваннях — витрати команди збираються в ній.</div>'
+      : !u ? '<div class="muted">Оновіть код Google Таблиці до нової версії — тоді тут з’являться витрати (див. «Довідка» → «Для адміністратора»).</div>' : `
+    <div class="kv"><span>Разом за місяць</span><span><b>${esc(money(total.usd))}</b>, запитів: ${total.n}${prev && prev.usd ? `. Минулого місяця: ${esc(money(prev.usd))}` : ''}</span></div>
+    <table><thead><tr><th>Працівник</th><th>Сьогодні</th><th>За місяць</th><th>Запитів</th></tr></thead><tbody>
+      ${list.map(m => `<tr><td><div class="row">${avatar(m.email)}<div><div style="font-weight:700">${esc(m.name || m.email)}</div><div class="dim" style="font-size:12.5px">${esc(m.email)}</div></div></div></td>
+        <td>${esc(money(m.today))}</td><td><b>${esc(money(m.cur.usd))}</b></td><td>${m.cur.n}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="dim" style="font-size:12.5px">Точні суми з рахунками — у кабінетах Anthropic, OpenAI і Google: Orbita рахує за опублікованими цінами, тож можлива різниця в кілька відсотків.</div>`}
+  </div>`;
+}
 
 // ---------- команда ----------
 function renderTeam() {
-  const t = S.team, z = zemith();
+  const t = S.team;
   const list = (t.team || []).slice().sort((a, b) => (b.role === 'admin') - (a.role === 'admin'));
   $('#main').innerHTML = `
     <div class="page">
       <h1>Команда</h1>
-      <p class="lead">Хто в команді, чи увійшов у Zemith і який має тариф. Orbita на комп’ютері кожного сама надсилає ці дані.</p>
+      <p class="lead">Хто в команді, коли востаннє запускав Orbita і скільки витратив на нейромережі цього місяця.</p>
       ${!S.settings.synced ? `<div class="box" style="margin-top:24px;max-width:640px"><p>Щоб додавати працівників, підключіть Google Таблицю в налаштуваннях.</p><div style="margin-top:16px"><button class="btn" id="to-settings">Відкрити налаштування</button></div></div>` : `
       <div class="box" style="margin-top:24px">
         <h2>Додати працівника</h2>
         <div class="addrow"><input id="m-email" type="email" placeholder="Робоча пошта"><input id="m-name" placeholder="Ім’я"><button class="btn" id="m-add">${I.plus}Додати</button></div>
-        <p class="dim" style="margin-top:12px;font-size:13px">Далі: видайте колезі тариф у Zemith (<button class="link" data-go="workspace">Керувати командою в Zemith</button>) і надішліть запрошення (<button class="link" data-go="settings">Налаштування → Скопіювати запрошення</button>).</p>
+        <p class="dim" style="margin-top:12px;font-size:13px">Далі надішліть колезі запрошення: <button class="link" data-go="settings">Налаштування → Скопіювати запрошення</button>. Нейромережі в нього запрацюють одразу — окремих акаунтів не треба.</p>
       </div>
       <div class="box" style="margin-top:20px;padding:10px 8px">
         ${t.error ? `<p class="bad-t" style="padding:10px 14px">${esc(t.error)}</p>` : ''}
-        ${list.length ? `<table><thead><tr><th>Працівник</th><th>Zemith і тариф</th><th>Зараз</th><th></th></tr></thead><tbody>
-          ${list.map(m => { const c = connOf(m.email, z.id); return `<tr>
+        ${list.length ? `<table><thead><tr><th>Працівник</th><th>Orbita</th><th>Витрати за місяць</th><th>Зараз</th><th></th></tr></thead><tbody>
+          ${list.map(m => { const seen = lastSeen(m.email); const cur = monthOf(m.email); return `<tr>
             <td><div class="row">${avatar(m.email)}<div><div style="font-weight:700">${esc(m.name || m.email)}${m.role === 'admin' ? ' <span class="chip">адмін</span>' : ''}</div><div class="dim" style="font-size:12.5px">${esc(m.email)}</div></div></div></td>
-            <td>${!c ? '<span class="chip">Ще не запускав(ла) Orbita</span>' : c.stale ? `<span class="chip amber">Був(ла) ${esc(ago(c.checkedAt))}</span>` : c.connected ? '<span class="chip mint">Увійшов(ла) в Zemith</span>' : '<span class="chip">Не увійшов(ла) в Zemith</span>'} ${planBadge(m.email)}${planLine(m.email)}</td>
+            <td>${seen ? `<span class="chip ${Date.now() - new Date(seen) < 864e5 ? 'mint' : ''}">${esc(ago(seen))}</span>` : '<span class="chip amber">Ще не запускав(ла)</span>'}</td>
+            <td>${esc(money(cur.usd))}<span class="dim">, запитів: ${cur.n}</span></td>
             <td>${online(m.email) || m.email === me() ? '<span class="chip mint">онлайн</span>' : '<span class="dim">офлайн</span>'}</td>
             <td style="text-align:right">${m.role === 'admin' ? '' : `<button class="btn danger small" data-rm="${esc(m.email)}">Видалити</button>`}</td></tr>`; }).join('')}
           </tbody></table>` : '<div class="empty">Поки нікого немає</div>'}
@@ -748,6 +685,41 @@ function renderTeam() {
 }
 
 // ---------- налаштування ----------
+const KEY_HELP = {
+  claude: ['Anthropic Console', 'https://platform.claude.com/settings/keys', 'sk-ant-…'],
+  gpt: ['OpenAI Platform', 'https://platform.openai.com/api-keys', 'sk-…'],
+  gemini: ['Google AI Studio', 'https://aistudio.google.com/apikey', 'AIza…'],
+};
+function keysBox() {
+  const st = AI.status || { providers: {} };
+  return `<div class="box form" style="max-width:none" id="keys">
+    <h2 style="margin:0">Нейромережі</h2>
+    <div class="note">Ключ — це «пропуск» компанії до нейромережі, рахунок за використання приходить на компанію. Створіть по ключу в кожному кабінеті й вставте сюди. Ключі зберігаються у вашій Google Таблиці, працівники їх не бачать і не вводять.</div>
+    ${PORDER.map(p => { const s = st.providers[p] || {}; const [cab, url, ph] = KEY_HELP[p]; return `
+      <div class="keyrow">
+        <div class="kname"><span class="pdot" style="background:${PROV[p].color}"></span><b>${PROV[p].name}</b>
+          ${s.hasKey ? (s.ok ? '<span class="chip mint">Працює</span>' : `<span class="chip coral" title="${esc(s.error || '')}">Помилка</span>`) : '<span class="chip">Немає ключа</span>'}</div>
+        <input type="password" id="k-${p}" placeholder="${s.hasKey ? 'Ключ збережено. Вставте новий, щоб замінити' : ph}" autocomplete="off" spellcheck="false">
+        <button class="link" data-cab="${esc(url)}">Отримати в ${esc(cab)}</button>
+        ${s.hasKey && s.ok ? `<div class="dim kmodels">${['econ', 'std', 'max'].map(t => `${TIER_LABEL[t]}: ${esc(s.models[t] || '—')}`).join('. ')}</div>` : s.error && s.hasKey ? `<div class="bad-t kmodels">${esc(s.error)}</div>` : ''}
+      </div>`; }).join('')}
+    <label>Денний ліміт на людину, $<input id="k-daily" type="number" min="0" step="0.5" value="${esc(st.daily != null ? st.daily : 5)}" style="max-width:140px"></label>
+    <div class="note">Понад ліміт працює лише рівень «Економ», понад півтора ліміту — запити зупиняються до завтра. 0 — без ліміту. Додатково поставте місячний ліміт у кабінеті кожної нейромережі — це страховка від будь-яких помилок.</div>
+    <div class="row"><button class="btn" id="k-save">Перевірити й зберегти</button><button class="btn ghost" id="k-reload">Оновити стан</button></div>
+  </div>`;
+}
+function bindKeys() {
+  if (!$('#k-save')) return;
+  $$('[data-cab]').forEach(b => b.onclick = () => hub.openLink(b.dataset.cab));
+  $('#k-save').onclick = (e) => act(e.currentTarget, async () => {
+    const d = { daily: $('#k-daily').value };
+    for (const p of PORDER) d[p] = $('#k-' + p).value;
+    AI.status = await hub.aiSetKeys(d);
+    toast('Збережено. Нейромережі вже доступні всій команді'); renderSettings();
+  });
+  $('#k-reload').onclick = (e) => act(e.currentTarget, async () => { AI.status = await hub.aiReload(); renderSettings(); });
+}
+
 function renderSettings() {
   const st = S.settings;
   $('#main').innerHTML = `
@@ -772,6 +744,7 @@ function renderSettings() {
         </div>
         ${isAdmin() ? `
         <h2 class="set-group">Для адміністратора</h2>
+        ${keysBox()}
         <div class="box form" style="max-width:none">
           <h2 style="margin:0">Запросити колегу</h2>
           ${st.invite ? `<div class="note">Готове повідомлення для колеги: посилання на завантаження Orbita, що обрати при першому запуску, і код. Надішліть його в особисті.</div>
@@ -801,12 +774,13 @@ function renderSettings() {
         </div>`}
         <div class="box stack">
           <h2 style="margin:0">Відв’язати пошту</h2>
-          <div class="muted">Потрібно, лише якщо за цим комп’ютером тепер працюватиме інша людина. Вхід у Zemith залишиться.</div>
+          <div class="muted">Потрібно, лише якщо за цим комп’ютером тепер працюватиме інша людина. Ваші розмови з ШІ залишаться в базі команди.</div>
           <div><button class="btn danger" id="s-reset">Відв’язати</button></div>
         </div>
       </div>
     </div>`;
   fillPhoneQr();
+  if (S.goKeys) { S.goKeys = false; setTimeout(() => { const p = $('#keys'); if (p) { p.scrollIntoView({ block: 'start' }); p.classList.add('flash'); } }, 50); }
   if (S.goPhone) { S.goPhone = false; setTimeout(() => { const p = $('#phone'); if (p) { p.scrollIntoView({ block: 'center' }); p.classList.add('flash'); } }, 50); }
   $('#s-auto').onchange = (e) => act(null, async () => { S.settings = await hub.saveSettings({ autostart: e.target.checked }); });
   let pref = 'dark'; try { pref = localStorage.getItem('aihub-theme') || 'dark'; } catch {}
@@ -822,11 +796,10 @@ function renderSettings() {
     $('#s-url-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ syncUrl: $('#s-url').value }); toast('Таблицю підключено'); renderSettings(); });
     if ($('#s-copy')) $('#s-copy').onclick = () => { navigator.clipboard.writeText(st.invite); toast('Код скопійовано'); };
     if ($('#s-copy-msg')) $('#s-copy-msg').onclick = () => {
-      navigator.clipboard.writeText(`Привіт! Запрошую в Orbita — робочий простір нашої команди: ChatGPT, Claude, Gemini і чат команди в одному вікні.\n\n1. Завантаж програму: ${DOWNLOAD_URL}\n2. Встанови й обери «Я працівник».\n3. Введи свою робочу пошту і цей код:\n\n${st.invite}\n\nДалі програма сама покаже короткий старт, а помічник у правому нижньому куті відповість на питання.`);
+      navigator.clipboard.writeText(`Привіт! Запрошую в Orbita — робочий простір нашої команди: Claude, GPT і Gemini, які перевіряють роботу одне одного, і чат команди в одному вікні.\n\n1. Завантаж програму: ${DOWNLOAD_URL}\n2. Встанови й обери «Я працівник».\n3. Введи свою робочу пошту і цей код:\n\n${st.invite}\n\nДалі програма сама покаже короткий старт, а помічник у правому нижньому куті відповість на питання.`);
       toast('Запрошення скопійовано');
     };
-    if ($('#s-ai-save')) $('#s-ai-save').onclick =(e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ aiKey: $('#s-ai').value }); toast('Ключ збережено'); renderSettings(); });
-    if ($('#s-ai-test')) $('#s-ai-test').onclick = (e) => act(e.currentTarget, async () => { await hub.testAi(); toast('Ключ працює'); });
+    bindKeys();
   } else {
     $('#s-inv-save').onclick = (e) => act(e.currentTarget, async () => { S.settings = await hub.saveSettings({ invite: $('#s-inv').value }); toast('Код застосовано'); render(); });
   }
@@ -841,10 +814,12 @@ function updateText() {
 
 // ---------- рендер ----------
 function render() {
+  document.body.classList.toggle('page-ai', S.state.current === 'ai');
   renderSide(); renderTop();
   if (!S.settings.email) { renderAssistant(); return renderOnboarding(); }
   const c = S.state.current;
   if (c === 'home') renderHome();
+  else if (c === 'ai') renderAi();
   else if (c === 'chat') renderChat();
   else if (c === 'prompts') renderPrompts();
   else if (c === 'subs') renderSubs();
@@ -858,7 +833,7 @@ function soft() {
   renderSide();
   const c = S.state.current;
   if (c === 'chat' && $('#main .chat')) { renderChatList(); renderThread(); return; }
-  if (c === 'prompts' || c === 'guide') return;
+  if (c === 'prompts' || c === 'guide' || c === 'ai') return;
   if (PAGES.includes(c) && !document.activeElement?.matches('input, textarea')) render(); else renderTop();
 }
 
@@ -868,10 +843,7 @@ hub.on('state', (s) => {
   S.state = { ...S.state, ...s };
   if (changed && PAGES.includes(S.state.current)) render(); else { renderSide(); renderTop(); }
 });
-hub.on('connections', (c) => { S.connections = { ...c }; soft(); });
-hub.on('scrape', ({ key, res }) => { S.scrapes[key] = res; if (S.state.current !== 'chat') soft(); });
 hub.on('team', (t) => { S.team = t; soft(); });
-hub.on('plan', (p) => { S.plan = p; soft(); });
 hub.on('chat-status', (st) => { S.chat.status = st.status; S.chat.message = st.message; if (S.state.current === 'chat') renderChatList(); });
 hub.on('chat-general', (g) => { S.chat.general = g; soft(); });
 hub.on('chat-inbox', (ib) => { S.chat.inbox = ib; soft(); });
@@ -892,7 +864,9 @@ setInterval(() => { if (S.state.current !== 'chat') soft(); }, 60 * 1000);
 
 (async () => {
   const d = await hub.init();
-  Object.assign(S, { settings: d.settings, services: d.services, connections: d.connections || {}, scrapes: d.scrapes || {}, team: d.team, version: d.version, plan: d.plan || null });
+  Object.assign(S, { settings: d.settings, team: d.team, version: d.version });
+  AI.status = d.ai || null;
+  await initAi();
   if (isMac()) document.body.classList.add('mac');
   applyTheme();
   try { if (localStorage.getItem('aihub-collapsed')) setCollapsed(true); } catch {}
